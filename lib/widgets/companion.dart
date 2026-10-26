@@ -48,6 +48,7 @@ class _CompanionState extends State<Companion> with WindowListener {
   String query = '';
   final desktop = DesktopWindowService();
   final mascotKey = GlobalKey();
+  Offset? _localMousePosition;
   bool notice = false;
   String? sounded;
   String? preferencesError;
@@ -185,15 +186,25 @@ class _CompanionState extends State<Companion> with WindowListener {
   MascotMood get mood {
     var cursor = MascotMood.neutral;
     final p = c.pointer;
-    if (tracking && p != null && desktop.anchor != null) {
-      final box = mascotKey.currentContext?.findRenderObject() as RenderBox?;
-      final center = box == null
-          ? const Offset(140, 160)
-          : box.localToGlobal(box.size.center(Offset.zero));
-      final delta = p.localX != null
-          ? Offset(p.localX!, p.localY!) - center
-          : Offset(p.x, p.y) - (desktop.anchor! + const Offset(140, 160));
-      if (delta.distance > 40) {
+    if (tracking) {
+      Offset? delta;
+      if (_localMousePosition != null) {
+        final box = mascotKey.currentContext?.findRenderObject() as RenderBox?;
+        final center = box == null
+            ? const Offset(90, 110)
+            : box.localToGlobal(box.size.center(Offset.zero));
+        delta = _localMousePosition! - center;
+      } else if (p != null && desktop.anchor != null) {
+        final box = mascotKey.currentContext?.findRenderObject() as RenderBox?;
+        final center = box == null
+            ? const Offset(140, 160)
+            : box.localToGlobal(box.size.center(Offset.zero));
+        delta = p.localX != null
+            ? Offset(p.localX!, p.localY!) - center
+            : Offset(p.x, p.y) - (desktop.anchor! + const Offset(140, 160));
+      }
+
+      if (delta != null && delta.distance > 15) {
         cursor = delta.dx.abs() > delta.dy.abs()
             ? (delta.dx > 0 ? MascotMood.right : MascotMood.left)
             : (delta.dy > 0 ? MascotMood.down : MascotMood.up);
@@ -827,7 +838,18 @@ class _CompanionState extends State<Companion> with WindowListener {
   Widget build(BuildContext context) {
     return ExcludeFocus(
       excluding: c.closing,
-      child: AbsorbPointer(absorbing: c.closing, child: buildContent(context)),
+      child: AbsorbPointer(
+        absorbing: c.closing,
+        child: AnimatedSwitcher(
+          duration: const Duration(milliseconds: 300),
+          switchInCurve: Curves.easeInOutCubic,
+          switchOutCurve: Curves.easeInOutCubic,
+          child: KeyedSubtree(
+            key: ValueKey<bool>(panel),
+            child: buildContent(context),
+          ),
+        ),
+      ),
     );
   }
 
@@ -878,31 +900,55 @@ class _CompanionState extends State<Companion> with WindowListener {
                   shadows: [Shadow(blurRadius: 4, color: Colors.black)],
                 ),
               ),
-              GestureDetector(
-                onTap: () => togglePanel(),
-                onPanStart: (_) async {
-                  if (widget.native) {
-                    await desktop.drag();
+              Focus(
+                onKeyEvent: (node, event) {
+                  if (event is KeyDownEvent &&
+                      (event.logicalKey == LogicalKeyboardKey.enter ||
+                          event.logicalKey == LogicalKeyboardKey.space)) {
+                    togglePanel();
+                    return KeyEventResult.handled;
                   }
+                  return KeyEventResult.ignored;
                 },
-                onPanEnd: (_) async {
-                  if (widget.native) {
-                    await desktop.show(panel: false, notification: notice);
-                  }
-                },
-                child: Tooltip(
-                  message: 'Click pentru panou • trage pentru mutare',
-                  child: MascotImage(
-                    key: mascotKey,
-                    mood: mood,
-                    width: 180,
-                    height: 220,
+                child: MouseRegion(
+                  cursor: SystemMouseCursors.click,
+                  onHover: (event) {
+                    if (tracking && mounted) {
+                      setState(() {
+                        _localMousePosition = event.localPosition;
+                      });
+                    }
+                  },
+                  onExit: (_) {
+                    if (tracking && mounted) {
+                      setState(() {
+                        _localMousePosition = null;
+                      });
+                    }
+                  },
+                  child: GestureDetector(
+                    onTap: () => togglePanel(),
+                    onPanStart: (_) async {
+                      if (widget.native) {
+                        await desktop.drag();
+                      }
+                    },
+                    onPanEnd: (_) async {
+                      if (widget.native) {
+                        await desktop.show(panel: false, notification: notice);
+                      }
+                    },
+                    child: Tooltip(
+                      message: 'Click pentru panou • trage pentru mutare',
+                      child: MascotImage(
+                        key: mascotKey,
+                        mood: mood,
+                        width: 180,
+                        height: 220,
+                      ),
+                    ),
                   ),
                 ),
-              ),
-              TextButton(
-                onPressed: () => togglePanel(),
-                child: const Text('Deschide panoul'),
               ),
             ],
           ),
@@ -918,7 +964,12 @@ class _CompanionState extends State<Companion> with WindowListener {
               padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
               child: Row(
                 children: [
-                  const Icon(Icons.auto_awesome, color: Color(0xFFB9A1FF)),
+                  MascotImage(
+                    key: const ValueKey('panel-mascot'),
+                    mood: mood,
+                    width: 60,
+                    height: 70,
+                  ),
                   const SizedBox(width: 8),
                   const Expanded(
                     child: Text(

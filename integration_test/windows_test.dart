@@ -78,7 +78,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Deschide panoul'));
+      await tester.tap(find.byType(MascotImage).first);
       await tester.pumpAndSettle();
       expect(find.text('Taskuri'), findsOneWidget);
       final size = await windowManager.getSize();
