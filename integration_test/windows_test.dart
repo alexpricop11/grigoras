@@ -11,6 +11,7 @@ import 'package:grigoras/models/app_data.dart';
 import 'package:grigoras/repositories/local_repository.dart';
 import 'package:grigoras/services/windows_access.dart';
 import 'package:grigoras/widgets/companion.dart';
+import 'package:grigoras/widgets/grigoras_mascot.dart';
 import 'package:grigoras/screens/start_screen.dart';
 import 'package:grigoras/services/user_preferences_services.dart';
 import 'package:screen_retriever/screen_retriever.dart';
