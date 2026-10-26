@@ -39,6 +39,8 @@ class _CompanionState extends State<Companion> {
   int tab = 0;
   bool? done = false;
   String query = '';
+  String noteQuery = '';
+  String focusQuery = '';
   final desktop = DesktopWindowService();
   final mascotKey = GlobalKey();
   bool notice = false;
@@ -148,10 +150,16 @@ class _CompanionState extends State<Companion> {
     return result;
   }
 
-  Future<void> editTask([Task? original]) async {
+  Future<void> _showTaskDialog({
+    Task? original,
+    String? prefillTitle,
+    String? prefillDescription,
+  }) async {
+    final isNew = original == null;
     final t = original ?? Task(id: c.id(), title: '');
-    final title = TextEditingController(text: t.title),
-        description = TextEditingController(text: t.description);
+    final title = TextEditingController(text: prefillTitle ?? t.title),
+        description =
+            TextEditingController(text: prefillDescription ?? t.description);
     final form = GlobalKey<FormState>();
     DateTime? due = t.due, alarm = t.alarm;
     var priority = t.priority, repeat = t.repeat;
@@ -178,7 +186,7 @@ class _CompanionState extends State<Companion> {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, local) => AlertDialog(
-          title: Text(original == null ? 'Task nou' : 'Editează taskul'),
+          title: Text(isNew ? 'Task nou' : 'Editează taskul'),
           content: SizedBox(
             width: 460,
             child: SingleChildScrollView(
@@ -308,6 +316,12 @@ class _CompanionState extends State<Companion> {
     title.dispose();
     description.dispose();
   }
+
+  Future<void> editTask([Task? original]) =>
+      _showTaskDialog(original: original);
+
+  Future<void> noteToTask(Note n) =>
+      _showTaskDialog(prefillTitle: n.title, prefillDescription: n.content);
 
   Future<void> editNote([Note? n]) async {
     final title = TextEditingController(text: n?.title),
@@ -545,48 +559,137 @@ class _CompanionState extends State<Companion> {
 
   Widget focusCard() {
     final s = c.data.focus!;
+    final total = s.isBreak ? 300 : 1500;
+    final progress =
+        total > 0 ? (1.0 - s.remaining / total).clamp(0.0, 1.0) : 1.0;
+    final taskTitle = c.task(s.taskId)?.title ?? 'Task';
+    final mins = s.remaining ~/ 60;
+    final secs = (s.remaining % 60).toString().padLeft(2, '0');
     return Card(
+      color: s.isBreak
+          ? const Color(0xFF1A3A2A)
+          : const Color(0xFF1A1A3A),
       child: Padding(
-        padding: const EdgeInsets.all(12),
+        padding: const EdgeInsets.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              '${s.isBreak ? 'Pauză' : 'Focus'} • ${c.task(s.taskId)?.title ?? 'Task'}',
+            Row(
+              children: [
+                Icon(
+                  s.isBreak ? Icons.coffee_outlined : Icons.timer_outlined,
+                  color: s.isBreak
+                      ? const Color(0xFF4CAF50)
+                      : const Color(0xFF9B78FA),
+                  size: 18,
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    s.isBreak ? 'Pauză • $taskTitle' : 'Focus • $taskTitle',
+                    style: const TextStyle(fontWeight: FontWeight.w600),
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              ],
             ),
-            Text(
-              '${s.remaining ~/ 60}:${(s.remaining % 60).toString().padLeft(2, '0')}',
-              style: Theme.of(context).textTheme.headlineMedium,
+            const SizedBox(height: 12),
+            Center(
+              child: Stack(
+                alignment: Alignment.center,
+                children: [
+                  SizedBox(
+                    width: 100,
+                    height: 100,
+                    child: CircularProgressIndicator(
+                      value: progress,
+                      strokeWidth: 8,
+                      backgroundColor: Colors.white12,
+                      color: s.isBreak
+                          ? const Color(0xFF4CAF50)
+                          : const Color(0xFF9B78FA),
+                    ),
+                  ),
+                  Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        '$mins:$secs',
+                        style: Theme.of(
+                          context,
+                        ).textTheme.headlineSmall?.copyWith(
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      if (s.paused && s.remaining > 0)
+                        const Text(
+                          'PAUZĂ',
+                          style: TextStyle(
+                            fontSize: 10,
+                            letterSpacing: 1.5,
+                            color: Colors.orange,
+                          ),
+                        ),
+                    ],
+                  ),
+                ],
+              ),
             ),
-            if (s.recovery)
-              const Text('Sesiune recuperată. Reia sau încheie sesiunea.'),
+            if (s.recovery) ...[
+              const SizedBox(height: 8),
+              const Text(
+                'Sesiune recuperată după repornire. Reia sau încheie sesiunea.',
+                style: TextStyle(color: Colors.orange, fontSize: 12),
+              ),
+            ],
+            if (s.remaining == 0 && !s.isBreak) ...[
+              const SizedBox(height: 8),
+              const Text(
+                'Sesiunea de focus s-a încheiat!',
+                style: TextStyle(
+                  color: Color(0xFF9B78FA),
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ],
+            const SizedBox(height: 8),
             Wrap(
+              spacing: 4,
               children: [
                 if (s.remaining > 0)
-                  TextButton(
+                  TextButton.icon(
                     onPressed: c.pauseFocus,
-                    child: Text(s.paused ? 'Reia' : 'Pauză'),
+                    icon: Icon(
+                      s.paused
+                          ? Icons.play_arrow_rounded
+                          : Icons.pause_rounded,
+                      size: 16,
+                    ),
+                    label: Text(s.paused ? 'Reia' : 'Pauză'),
                   ),
-                TextButton(
+                TextButton.icon(
                   onPressed: c.stopFocus,
-                  child: const Text('Oprește'),
+                  icon: const Icon(Icons.stop_rounded, size: 16),
+                  label: const Text('Oprește'),
                 ),
                 if (s.remaining == 0 && !s.isBreak) ...[
-                  TextButton(
+                  TextButton.icon(
                     onPressed: () async {
                       final t = c.task(s.taskId);
                       await c.stopFocus();
                       if (t != null) await c.complete(t);
                     },
-                    child: const Text('Confirmă finalizarea taskului'),
+                    icon: const Icon(Icons.check_circle_outline, size: 16),
+                    label: const Text('Confirmă finalizarea'),
                   ),
-                  TextButton(
+                  TextButton.icon(
                     onPressed: () async {
                       final t = c.task(s.taskId);
                       await c.stopFocus();
                       if (t != null) await c.startFocus(t, isBreak: true);
                     },
-                    child: const Text('Pauză 5 minute'),
+                    icon: const Icon(Icons.coffee_outlined, size: 16),
+                    label: const Text('Pauză 5 min'),
                   ),
                 ],
               ],
@@ -676,68 +779,247 @@ class _CompanionState extends State<Companion> {
       ...c.filtered(query, done: done).map(taskCard),
     ],
   );
-  Widget notesView() => Column(
-    children: [
-      TextField(
-        key: const ValueKey('note-search'),
-        decoration: const InputDecoration(
-          labelText: 'Caută notițe',
-          prefixIcon: Icon(Icons.search),
+  Widget notesView() {
+    final filtered = c.data.notes
+        .where(
+          (n) => '${n.title} ${n.content}'.toLowerCase().contains(
+            noteQuery.toLowerCase(),
+          ),
+        )
+        .toList();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        TextField(
+          key: const ValueKey('note-search'),
+          decoration: const InputDecoration(
+            labelText: 'Caută notițe',
+            prefixIcon: Icon(Icons.search),
+          ),
+          onChanged: (v) => setState(() => noteQuery = v),
         ),
-        onChanged: (v) => setState(() => query = v),
-      ),
-      const SizedBox(height: 12),
-      FilledButton.icon(
-        onPressed: () => editNote(),
-        icon: const Icon(Icons.add),
-        label: const Text('Notiță nouă'),
-      ),
-      const SizedBox(height: 12),
-      ...c.data.notes
-          .where(
-            (n) => '${n.title} ${n.content}'.toLowerCase().contains(
-              query.toLowerCase(),
+        const SizedBox(height: 12),
+        FilledButton.icon(
+          onPressed: () => editNote(),
+          icon: const Icon(Icons.add),
+          label: const Text('Notiță nouă'),
+        ),
+        const SizedBox(height: 12),
+        if (filtered.isEmpty)
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: 24),
+            child: Text(
+              'Nicio notiță găsită.',
+              textAlign: TextAlign.center,
             ),
-          )
-          .map(
-            (n) => Card(
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
+          ),
+        ...filtered.map(
+          (n) => Card(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      const Icon(
+                        Icons.sticky_note_2_outlined,
+                        size: 16,
+                        color: Color(0xFF9B78FA),
+                      ),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          n.title,
+                          style: Theme.of(context).textTheme.titleMedium
+                              ?.copyWith(fontWeight: FontWeight.w600),
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (n.content.isNotEmpty) ...[
+                    const SizedBox(height: 8),
                     Text(
-                      n.title,
-                      style: Theme.of(context).textTheme.titleMedium,
-                    ),
-                    Text(n.content),
-                    Wrap(
-                      children: [
-                        TextButton(
-                          onPressed: () => editNote(n),
-                          child: const Text('Editează'),
-                        ),
-                        TextButton(
-                          onPressed: () => editTask(c.fromNote(n)),
-                          child: const Text('Transformă în task'),
-                        ),
-                        TextButton(
-                          onPressed: () async {
-                            if (await confirm('Ștergi notița?')) {
-                              await c.deleteNote(n);
-                            }
-                          },
-                          child: const Text('Șterge'),
-                        ),
-                      ],
+                      n.content,
+                      maxLines: 5,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                        color: Colors.white70,
+                      ),
                     ),
                   ],
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 4,
+                    children: [
+                      TextButton.icon(
+                        onPressed: () => editNote(n),
+                        icon: const Icon(Icons.edit_outlined, size: 14),
+                        label: const Text('Editează'),
+                      ),
+                      TextButton.icon(
+                        onPressed: () => noteToTask(n),
+                        icon: const Icon(
+                          Icons.task_alt_outlined,
+                          size: 14,
+                        ),
+                        label: const Text('Transformă în task'),
+                      ),
+                      TextButton.icon(
+                        onPressed: () async {
+                          if (await confirm('Ștergi notița?')) {
+                            await c.deleteNote(n);
+                          }
+                        },
+                        icon: const Icon(
+                          Icons.delete_outline,
+                          size: 14,
+                        ),
+                        label: const Text('Șterge'),
+                        style: TextButton.styleFrom(
+                          foregroundColor: Colors.redAccent,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget focusView() {
+    final activeTasks = c.data.tasks.where((t) => !t.done).toList();
+    final focusFiltered = activeTasks
+        .where(
+          (t) => '${t.title} ${t.description}'.toLowerCase().contains(
+            focusQuery.toLowerCase(),
+          ),
+        )
+        .toList();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (c.data.focus != null) ...[
+          focusCard(),
+          const SizedBox(height: 16),
+          const Divider(),
+          const SizedBox(height: 8),
+          Text(
+            'Sesiune activă în desfășurare',
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+              color: Colors.white38,
+            ),
+            textAlign: TextAlign.center,
+          ),
+        ] else ...[
+          Card(
+            color: const Color(0xFF1A1A2E),
+            child: Padding(
+              padding: const EdgeInsets.all(20),
+              child: Column(
+                children: [
+                  const Icon(
+                    Icons.timer_outlined,
+                    size: 48,
+                    color: Color(0xFF9B78FA),
+                  ),
+                  const SizedBox(height: 12),
+                  Text(
+                    'Sesiune Focus',
+                    style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    '25 de minute de concentrare intensă',
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: Colors.white54,
+                    ),
+                    textAlign: TextAlign.center,
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 16),
+          TextField(
+            key: const ValueKey('focus-task-search'),
+            decoration: const InputDecoration(
+              labelText: 'Caută task pentru focus',
+              prefixIcon: Icon(Icons.search),
+            ),
+            onChanged: (v) => setState(() => focusQuery = v),
+          ),
+          const SizedBox(height: 12),
+          if (activeTasks.isEmpty)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 16),
+              child: Text(
+                'Nu ai taskuri active. Adaugă un task mai întâi.',
+                textAlign: TextAlign.center,
+              ),
+            )
+          else if (focusFiltered.isEmpty)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 16),
+              child: Text(
+                'Niciun task corespunde căutării.',
+                textAlign: TextAlign.center,
+              ),
+            )
+          else ...focusFiltered.map(
+            (t) => Card(
+              child: ListTile(
+                leading: CircleAvatar(
+                  backgroundColor: [
+                    Colors.blue.shade900,
+                    Colors.purple.shade900,
+                    Colors.red.shade900,
+                  ][t.priority],
+                  child: Text(
+                    ['S', 'N', 'R'][t.priority],
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 12,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ),
+                title: Text(
+                  t.title,
+                  style: const TextStyle(fontWeight: FontWeight.w600),
+                ),
+                subtitle: t.description.isNotEmpty
+                    ? Text(
+                        t.description,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      )
+                    : null,
+                trailing: FilledButton.icon(
+                  onPressed: () => c.startFocus(t),
+                  icon: const Icon(Icons.play_arrow_rounded, size: 16),
+                  label: const Text('Start Focus'),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: const Color(0xFF9B78FA),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 8,
+                    ),
+                  ),
                 ),
               ),
             ),
           ),
-    ],
-  );
+        ],
+      ],
+    );
+  }
   @override
   Widget build(BuildContext context) {
     if (!c.loaded) {
@@ -771,9 +1053,10 @@ class _CompanionState extends State<Companion> {
                 ),
               if (c.data.focus != null &&
                   (c.data.focus!.recovery || c.data.focus!.remaining == 0))
-                TextButton(
+                TextButton.icon(
                   onPressed: () => togglePanel(true),
-                  child: const Text('Sesiune focus • deschide panoul'),
+                  icon: const Icon(Icons.timer_outlined, size: 14),
+                  label: const Text('Sesiune focus • deschide panoul'),
                 ),
               Text(
                 'Salut, ${widget.username}!',
@@ -884,8 +1167,10 @@ class _CompanionState extends State<Companion> {
                         todayView()
                       else if (tab == 1)
                         tasksView()
+                      else if (tab == 2)
+                        notesView()
                       else
-                        notesView(),
+                        focusView(),
                     ],
                   ],
                 ),
@@ -896,6 +1181,8 @@ class _CompanionState extends State<Companion> {
               onDestinationSelected: (v) => setState(() {
                 tab = v;
                 query = '';
+                noteQuery = '';
+                focusQuery = '';
               }),
               destinations: const [
                 NavigationDestination(
@@ -906,7 +1193,14 @@ class _CompanionState extends State<Companion> {
                   icon: Icon(Icons.checklist),
                   label: 'Taskuri',
                 ),
-                NavigationDestination(icon: Icon(Icons.notes), label: 'Notițe'),
+                NavigationDestination(
+                  icon: Icon(Icons.sticky_note_2_outlined),
+                  label: 'Notițe',
+                ),
+                NavigationDestination(
+                  icon: Icon(Icons.timer_outlined),
+                  label: 'Focus',
+                ),
               ],
             ),
           ],
