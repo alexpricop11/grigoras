@@ -1,0 +1,90 @@
+<?xml version='1.0' encoding='utf-8'?>
+<mxfile host="app.diagrams.net" version="24.7.17" type="device">
+  <diagram id="grigoras-local" name="Arhitectură offline Grigoraș">
+    <mxGraphModel dx="1400" dy="780" grid="1" gridSize="10" page="1" pageScale="1" pageWidth="1400" pageHeight="780">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="edge0" edge="1" parent="1" source="user" target="ui" style="endArrow=classic;html=1;strokeColor=#817a99;exitX=0.5;exitY=1;entryX=0.5;entryY=0;">
+          <mxGeometry as="geometry" relative="1">
+            <Array as="points" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="edge1" edge="1" parent="1" source="ui" target="controller" style="endArrow=classic;html=1;strokeColor=#817a99;exitX=0.5;exitY=1;entryX=0.5;entryY=0;">
+          <mxGeometry as="geometry" relative="1">
+            <Array as="points" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="edge2" edge="1" parent="1" source="controller" target="alarms" style="endArrow=classic;html=1;strokeColor=#817a99;exitX=0.5;exitY=1;entryX=0.5;entryY=0;">
+          <mxGeometry as="geometry" relative="1">
+            <Array as="points">
+              <mxPoint x="700" y="405" />
+              <mxPoint x="225" y="405" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="edge3" edge="1" parent="1" source="controller" target="focus" style="endArrow=classic;html=1;strokeColor=#817a99;exitX=0.5;exitY=1;entryX=0.5;entryY=0;">
+          <mxGeometry as="geometry" relative="1">
+            <Array as="points" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="edge4" edge="1" parent="1" source="controller" target="mood" style="endArrow=classic;html=1;strokeColor=#817a99;exitX=0.5;exitY=1;entryX=0.5;entryY=0;">
+          <mxGeometry as="geometry" relative="1">
+            <Array as="points">
+              <mxPoint x="700" y="405" />
+              <mxPoint x="1175" y="405" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="edge5" edge="1" parent="1" source="controller" target="repo" style="endArrow=classic;html=1;strokeColor=#817a99;exitX=0;exitY=0.5;entryX=0;entryY=0.5;">
+          <mxGeometry as="geometry" relative="1">
+            <Array as="points">
+              <mxPoint x="10" y="332" />
+              <mxPoint x="10" y="670" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="edge6" edge="1" parent="1" source="controller" target="windows" style="endArrow=classic;html=1;strokeColor=#817a99;exitX=1;exitY=0.5;entryX=1;entryY=0.5;">
+          <mxGeometry as="geometry" relative="1">
+            <Array as="points">
+              <mxPoint x="1380" y="332" />
+              <mxPoint x="1380" y="682" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="edge7" edge="1" parent="1" source="ui" target="windows" style="endArrow=classic;html=1;strokeColor=#817a99;exitX=1;exitY=0.5;entryX=1;entryY=0.5;">
+          <mxGeometry as="geometry" relative="1">
+            <Array as="points">
+              <mxPoint x="1395" y="185" />
+              <mxPoint x="1395" y="710" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="user" value="Utilizator" vertex="1" parent="1" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#f1edff;strokeColor=#7c6bb0;fontColor=#191329;fontSize=20;">
+          <mxGeometry as="geometry" x="520" y="20" width="360" height="65" />
+        </mxCell>
+        <mxCell id="ui" value="Flutter UI&#10;Astăzi • Taskuri • Notițe&#10;Mascotă și formulare" vertex="1" parent="1" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#f1edff;strokeColor=#7c6bb0;fontColor=#191329;fontSize=20;">
+          <mxGeometry as="geometry" x="440" y="135" width="520" height="100" />
+        </mxCell>
+        <mxCell id="controller" value="AppController&#10;CRUD • progres • recurență" vertex="1" parent="1" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#f1edff;strokeColor=#7c6bb0;fontColor=#191329;fontSize=20;">
+          <mxGeometry as="geometry" x="440" y="290" width="520" height="85" />
+        </mxCell>
+        <mxCell id="alarms" value="AlarmService&#10;Coadă • amânare • anulare" vertex="1" parent="1" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#f1edff;strokeColor=#7c6bb0;fontColor=#191329;fontSize=20;">
+          <mxGeometry as="geometry" x="30" y="440" width="390" height="85" />
+        </mxCell>
+        <mxCell id="focus" value="FocusService&#10;25 min • pauză 5 min&#10;Recuperare după restart" vertex="1" parent="1" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#f1edff;strokeColor=#7c6bb0;fontColor=#191329;fontSize=20;">
+          <mxGeometry as="geometry" x="505" y="440" width="390" height="95" />
+        </mxCell>
+        <mxCell id="mood" value="MascotStateService&#10;Priorități automate&#10;Imaginile PNG existente" vertex="1" parent="1" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#f1edff;strokeColor=#7c6bb0;fontColor=#191329;fontSize=20;">
+          <mxGeometry as="geometry" x="980" y="440" width="390" height="95" />
+        </mxCell>
+        <mxCell id="repo" value="LocalRepository&#10;JSON v1 • UTC • backup&#10;Scrieri serializate și înlocuire atomică" vertex="1" parent="1" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#f1edff;strokeColor=#7c6bb0;fontColor=#191329;fontSize=20;">
+          <mxGeometry as="geometry" x="30" y="620" width="540" height="100" />
+        </mxCell>
+        <mxCell id="windows" value="Integrare Windows&#10;MethodChannel • GetCursorPos&#10;GetLastInputInfo • DesktopWindowService&#10;window_manager • screen_retriever" vertex="1" parent="1" style="rounded=1;whiteSpace=wrap;html=0;fillColor=#f1edff;strokeColor=#7c6bb0;fontColor=#191329;fontSize=20;">
+          <mxGeometry as="geometry" x="790" y="620" width="580" height="125" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

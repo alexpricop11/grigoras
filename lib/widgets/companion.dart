@@ -1,0 +1,917 @@
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:window_manager/window_manager.dart';
+
+import '../controllers/app_controller.dart';
+import '../models/app_data.dart';
+import '../repositories/local_repository.dart';
+import '../services/windows_access.dart';
+import '../services/desktop_window_service.dart';
+import '../services/mascot_state_service.dart';
+import 'grigoras_mascot.dart';
+
+String when(DateTime? d) {
+  if (d == null) return 'Fără dată';
+  final v = d.toLocal();
+  return '${v.day.toString().padLeft(2, '0')}.${v.month.toString().padLeft(2, '0')}.${v.year} ${v.hour.toString().padLeft(2, '0')}:${v.minute.toString().padLeft(2, '0')}';
+}
+
+class Companion extends StatefulWidget {
+  const Companion({
+    super.key,
+    required this.username,
+    this.controller,
+    this.native = true,
+  });
+  final String username;
+  final AppController? controller;
+  final bool native;
+  @override
+  State<Companion> createState() => _CompanionState();
+}
+
+class _CompanionState extends State<Companion> {
+  late AppController c;
+  bool panel = false, sound = true, tracking = true, transition = false;
+  int tab = 0;
+  bool? done = false;
+  String query = '';
+  final desktop = DesktopWindowService();
+  final mascotKey = GlobalKey();
+  bool notice = false;
+  String? sounded;
+  @override
+  void initState() {
+    super.initState();
+    c =
+        widget.controller ??
+        AppController(
+          LocalRepository(
+            Directory(
+              '${Platform.environment['APPDATA'] ?? Directory.current.path}/Grigoras',
+            ),
+          ),
+          windows: NativeWindowsAccess(),
+        );
+    c.addListener(update);
+    initialize();
+  }
+
+  Future<void> initialize() async {
+    final prefs = await SharedPreferences.getInstance();
+    sound = prefs.getBool('sound') ?? true;
+    tracking = prefs.getBool('tracking') ?? true;
+    if (widget.native) await desktop.initialize();
+    if (!mounted) return;
+    if (!c.loaded) await c.load();
+    if (mounted) update();
+  }
+
+  void update() {
+    if (!mounted) return;
+    final first = c.data.queue.firstOrNull;
+    if (first != null && sounded != first) {
+      sounded = first;
+      if (sound && widget.native) SystemSound.play(SystemSoundType.alert);
+    }
+    if (first == null) sounded = null;
+    final nextNotice = c.data.queue.isNotEmpty || c.summary != null;
+    if (widget.native && !panel && !transition && nextNotice != notice) {
+      desktop.show(panel: false, notification: nextNotice);
+    }
+    notice = nextNotice;
+    setState(() {});
+  }
+
+  @override
+  void dispose() {
+    c.removeListener(update);
+    if (widget.controller == null) c.dispose();
+    super.dispose();
+  }
+
+  Future<void> togglePanel([bool? value]) async {
+    if (transition) return;
+    transition = true;
+    final open = value ?? !panel;
+    try {
+      if (widget.native) {
+        await desktop.show(
+          panel: open,
+          notification: c.data.queue.isNotEmpty || c.summary != null,
+        );
+      }
+      if (mounted) setState(() => panel = open);
+    } finally {
+      transition = false;
+    }
+  }
+
+  MascotMood get mood {
+    var cursor = MascotMood.neutral;
+    final p = c.pointer;
+    if (tracking && p != null && desktop.anchor != null) {
+      final box = mascotKey.currentContext?.findRenderObject() as RenderBox?;
+      final center = box == null
+          ? const Offset(140, 160)
+          : box.localToGlobal(box.size.center(Offset.zero));
+      final delta = p.localX != null
+          ? Offset(p.localX!, p.localY!) - center
+          : Offset(p.x, p.y) - (desktop.anchor! + const Offset(140, 160));
+      if (delta.distance > 40) {
+        cursor = delta.dx.abs() > delta.dy.abs()
+            ? (delta.dx > 0 ? MascotMood.right : MascotMood.left)
+            : (delta.dy > 0 ? MascotMood.down : MascotMood.up);
+      }
+    }
+    return MascotStateService().resolve(
+      alarm: c.data.queue.isNotEmpty,
+      celebration: c.celebration?.isAfter(c.clock()) ?? false,
+      focus: c.data.focus != null && !c.data.focus!.paused,
+      greeting: c.loaded && c.greetingUntil.isAfter(c.clock()),
+      idle: c.idle,
+      allDone: c.daily.isNotEmpty && c.dailyDone == c.daily.length,
+      cursor: cursor,
+    );
+  }
+
+  Future<T?> safeDialog<T>({
+    required BuildContext context,
+    required WidgetBuilder builder,
+  }) async {
+    final route = DialogRoute<T>(context: context, builder: builder);
+    final result = await Navigator.of(context).push(route);
+    await route.completed;
+    return result;
+  }
+
+  Future<void> editTask([Task? original]) async {
+    final t = original ?? Task(id: c.id(), title: '');
+    final title = TextEditingController(text: t.title),
+        description = TextEditingController(text: t.description);
+    final form = GlobalKey<FormState>();
+    DateTime? due = t.due, alarm = t.alarm;
+    var priority = t.priority, repeat = t.repeat;
+    Future<DateTime?> pick(DateTime? current) async {
+      final now = c.clock().toLocal();
+      final d = await showDatePicker(
+        context: context,
+        initialDate: (current ?? now).toLocal(),
+        firstDate: DateTime(2000),
+        lastDate: DateTime(2200),
+      );
+      if (d == null || !mounted) return current;
+      final time = await showTimePicker(
+        context: context,
+        initialTime: TimeOfDay.fromDateTime((current ?? now).toLocal()),
+      );
+      return time == null
+          ? current
+          : DateTime(d.year, d.month, d.day, time.hour, time.minute).toUtc();
+    }
+
+    if (!mounted) return;
+    final accepted = await safeDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, local) => AlertDialog(
+          title: Text(original == null ? 'Task nou' : 'Editează taskul'),
+          content: SizedBox(
+            width: 460,
+            child: SingleChildScrollView(
+              child: Form(
+                key: form,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    TextFormField(
+                      controller: title,
+                      autofocus: true,
+                      decoration: const InputDecoration(labelText: 'Titlu'),
+                      validator: (v) => v == null || v.trim().isEmpty
+                          ? 'Introdu un titlu'
+                          : null,
+                    ),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: description,
+                      maxLines: 3,
+                      decoration: const InputDecoration(labelText: 'Descriere'),
+                    ),
+                    DropdownButtonFormField<int>(
+                      initialValue: priority,
+                      decoration: const InputDecoration(
+                        labelText: 'Prioritate',
+                      ),
+                      items: const [
+                        DropdownMenuItem(value: 0, child: Text('Scăzută')),
+                        DropdownMenuItem(value: 1, child: Text('Normală')),
+                        DropdownMenuItem(value: 2, child: Text('Ridicată')),
+                      ],
+                      onChanged: (v) => priority = v!,
+                    ),
+                    DropdownButtonFormField<Repeat>(
+                      initialValue: repeat,
+                      decoration: const InputDecoration(labelText: 'Repetare'),
+                      items: const [
+                        DropdownMenuItem(
+                          value: Repeat.none,
+                          child: Text('Fără repetare'),
+                        ),
+                        DropdownMenuItem(
+                          value: Repeat.daily,
+                          child: Text('Zilnic'),
+                        ),
+                        DropdownMenuItem(
+                          value: Repeat.weekly,
+                          child: Text('Săptămânal'),
+                        ),
+                      ],
+                      onChanged: (v) => repeat = v!,
+                    ),
+                    const SizedBox(height: 12),
+                    Wrap(
+                      spacing: 8,
+                      children: [
+                        TextButton(
+                          onPressed: () async {
+                            final v = await pick(due);
+                            local(() => due = v);
+                          },
+                          child: Text('Termen: ${when(due)}'),
+                        ),
+                        if (due != null)
+                          IconButton(
+                            tooltip: 'Elimină termenul',
+                            onPressed: () => local(() => due = null),
+                            icon: const Icon(Icons.clear),
+                          ),
+                      ],
+                    ),
+                    Wrap(
+                      spacing: 8,
+                      children: [
+                        TextButton(
+                          onPressed: () async {
+                            final v = await pick(alarm);
+                            local(() => alarm = v);
+                          },
+                          child: Text('Alarmă: ${when(alarm)}'),
+                        ),
+                        if (alarm != null)
+                          IconButton(
+                            tooltip: 'Elimină alarma',
+                            onPressed: () => local(() => alarm = null),
+                            icon: const Icon(Icons.clear),
+                          ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Anulează'),
+            ),
+            FilledButton(
+              onPressed: () {
+                if (form.currentState!.validate()) Navigator.pop(ctx, true);
+              },
+              child: const Text('Salvează'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (accepted == true) {
+      await c.putTask(
+        Task(
+          id: t.id,
+          title: title.text,
+          description: description.text,
+          priority: priority,
+          due: due,
+          alarm: alarm,
+          repeat: repeat,
+          completed: t.completed,
+          nextId: t.nextId,
+          alarmHandled: alarm == t.alarm ? t.alarmHandled : false,
+        ),
+      );
+    }
+    title.dispose();
+    description.dispose();
+  }
+
+  Future<void> editNote([Note? n]) async {
+    final title = TextEditingController(text: n?.title),
+        body = TextEditingController(text: n?.content);
+    final form = GlobalKey<FormState>();
+    final accepted = await safeDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(n == null ? 'Notiță nouă' : 'Editează notița'),
+        content: SizedBox(
+          width: 460,
+          child: SingleChildScrollView(
+            child: Form(
+              key: form,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  TextFormField(
+                    controller: title,
+                    autofocus: true,
+                    decoration: const InputDecoration(labelText: 'Titlu'),
+                    validator: (v) =>
+                        (v ?? '').trim().isEmpty ? 'Introdu un titlu' : null,
+                  ),
+                  TextField(
+                    controller: body,
+                    decoration: const InputDecoration(labelText: 'Conținut'),
+                    minLines: 4,
+                    maxLines: 10,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Anulează'),
+          ),
+          FilledButton(
+            onPressed: () {
+              if (form.currentState!.validate()) Navigator.pop(ctx, true);
+            },
+            child: const Text('Salvează'),
+          ),
+        ],
+      ),
+    );
+    if (accepted == true) {
+      await c.putNote(Note(n?.id ?? c.id(), title.text.trim(), body.text));
+    }
+    title.dispose();
+    body.dispose();
+  }
+
+  Future<bool> confirm(String title) async =>
+      await safeDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text(title),
+          content: const Text('Această acțiune elimină elementul salvat.'),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Anulează'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Șterge'),
+            ),
+          ],
+        ),
+      ) ??
+      false;
+  Future<void> settings() async {
+    await safeDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, local) => AlertDialog(
+          title: const Text('Setări'),
+          scrollable: true,
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (c.error != null) Text(c.error!),
+              SwitchListTile(
+                title: const Text('Sunet alarme'),
+                value: sound,
+                onChanged: (v) async {
+                  final p = await SharedPreferences.getInstance();
+                  await p.setBool('sound', v);
+                  local(() => sound = v);
+                },
+              ),
+              SwitchListTile(
+                title: const Text('Urmărește cursorul'),
+                value: tracking,
+                onChanged: (v) async {
+                  final p = await SharedPreferences.getInstance();
+                  await p.setBool('tracking', v);
+                  local(() => tracking = v);
+                },
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Înapoi'),
+            ),
+            TextButton(
+              onPressed: () async {
+                final saved = await c.save();
+                if (saved && widget.native) await windowManager.destroy();
+                if (!saved && ctx.mounted) local(() {});
+              },
+              child: const Text('Închide aplicația'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (mounted) setState(() {});
+  }
+
+  Widget taskCard(Task t) => Card(
+    child: Padding(
+      padding: const EdgeInsets.all(8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Checkbox(value: t.done, onChanged: (_) => c.complete(t)),
+              Expanded(
+                child: Text(
+                  t.title,
+                  style: TextStyle(
+                    fontWeight: FontWeight.w600,
+                    decoration: t.done ? TextDecoration.lineThrough : null,
+                  ),
+                ),
+              ),
+              IconButton(
+                tooltip: 'Editează taskul',
+                onPressed: () => editTask(t),
+                icon: const Icon(Icons.edit_outlined),
+              ),
+            ],
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: Text(
+              '${['Scăzută', 'Normală', 'Ridicată'][t.priority]} • ${when(t.due)}${t.repeat == Repeat.none ? '' : ' • ${t.repeat == Repeat.daily ? 'Zilnic' : 'Săptămânal'}'}',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ),
+          if (t.description.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.all(12),
+              child: Text(
+                t.description,
+                maxLines: 3,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+          Wrap(
+            children: [
+              if (!t.done)
+                TextButton.icon(
+                  onPressed: c.data.focus == null
+                      ? () => c.startFocus(t)
+                      : null,
+                  icon: const Icon(Icons.timer_outlined),
+                  label: const Text('Focus 25 min'),
+                ),
+              TextButton.icon(
+                onPressed: () async {
+                  if (await confirm('Ștergi taskul?')) await c.deleteTask(t);
+                },
+                icon: const Icon(Icons.delete_outline),
+                label: const Text('Șterge'),
+              ),
+            ],
+          ),
+        ],
+      ),
+    ),
+  );
+  Widget alarmCard() {
+    final t = c.task(c.data.queue.first);
+    if (t == null) return const SizedBox.shrink();
+    return Card(
+      color: const Color(0xFF352755),
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Alarmă • ${c.data.queue.length}',
+              style: const TextStyle(fontWeight: FontWeight.bold),
+            ),
+            Text(t.title, maxLines: 2, overflow: TextOverflow.ellipsis),
+            Wrap(
+              children: [
+                TextButton(
+                  onPressed: () => c.complete(t),
+                  child: const Text('Finalizează'),
+                ),
+                TextButton(
+                  onPressed: () => c.snooze(t),
+                  child: const Text('Amână 10 minute'),
+                ),
+                TextButton(
+                  onPressed: () async {
+                    await togglePanel(true);
+                    await editTask(t);
+                  },
+                  child: const Text('Deschide taskul'),
+                ),
+                TextButton(
+                  onPressed: () => c.dismiss(t),
+                  child: const Text('Închide notificarea'),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget focusCard() {
+    final s = c.data.focus!;
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              '${s.isBreak ? 'Pauză' : 'Focus'} • ${c.task(s.taskId)?.title ?? 'Task'}',
+            ),
+            Text(
+              '${s.remaining ~/ 60}:${(s.remaining % 60).toString().padLeft(2, '0')}',
+              style: Theme.of(context).textTheme.headlineMedium,
+            ),
+            if (s.recovery)
+              const Text('Sesiune recuperată. Reia sau încheie sesiunea.'),
+            Wrap(
+              children: [
+                if (s.remaining > 0)
+                  TextButton(
+                    onPressed: c.pauseFocus,
+                    child: Text(s.paused ? 'Reia' : 'Pauză'),
+                  ),
+                TextButton(
+                  onPressed: c.stopFocus,
+                  child: const Text('Oprește'),
+                ),
+                if (s.remaining == 0 && !s.isBreak) ...[
+                  TextButton(
+                    onPressed: () async {
+                      final t = c.task(s.taskId);
+                      await c.stopFocus();
+                      if (t != null) await c.complete(t);
+                    },
+                    child: const Text('Confirmă finalizarea taskului'),
+                  ),
+                  TextButton(
+                    onPressed: () async {
+                      final t = c.task(s.taskId);
+                      await c.stopFocus();
+                      if (t != null) await c.startFocus(t, isBreak: true);
+                    },
+                    child: const Text('Pauză 5 minute'),
+                  ),
+                ],
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget todayView() => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Text(
+        'Bună, ${widget.username}',
+        style: Theme.of(context).textTheme.headlineSmall,
+      ),
+      const SizedBox(height: 12),
+      Text('${c.dailyDone} din ${c.daily.length} taskuri finalizate astăzi'),
+      const SizedBox(height: 8),
+      LinearProgressIndicator(
+        value: c.daily.isEmpty ? 0 : c.dailyDone / c.daily.length,
+      ),
+      const SizedBox(height: 20),
+      Text(
+        'Următoarea alarmă: ${c.nextAlarm == null ? 'niciuna' : '${c.nextAlarm!.title} • ${when(c.nextAlarm!.alarm)}'}',
+      ),
+      const SizedBox(height: 20),
+      Text('Întârziate', style: Theme.of(context).textTheme.titleLarge),
+      ...c.overdue.map(taskCard),
+      const SizedBox(height: 16),
+      Text('Scadente astăzi', style: Theme.of(context).textTheme.titleLarge),
+      if (c.overdue.any((t) => c.today(t.due)))
+        const Text('Taskurile depășite astăzi sunt în lista de mai sus.'),
+      ...c.upcomingToday.map(taskCard),
+      if (c.daily.isEmpty)
+        const Padding(
+          padding: EdgeInsets.symmetric(vertical: 24),
+          child: Text('O zi cu loc pentru ideile tale. Adaugă primul task.'),
+        ),
+      FilledButton.icon(
+        onPressed: () => editTask(),
+        icon: const Icon(Icons.add),
+        label: const Text('Task nou'),
+      ),
+    ],
+  );
+  Widget tasksView() => Column(
+    children: [
+      TextField(
+        key: const ValueKey('task-search'),
+        decoration: const InputDecoration(
+          labelText: 'Caută taskuri',
+          prefixIcon: Icon(Icons.search),
+        ),
+        onChanged: (v) => setState(() => query = v),
+      ),
+      const SizedBox(height: 8),
+      Wrap(
+        spacing: 8,
+        children: [
+          ChoiceChip(
+            label: const Text('Active'),
+            selected: done == false,
+            onSelected: (_) => setState(() => done = false),
+          ),
+          ChoiceChip(
+            label: const Text('Finalizate'),
+            selected: done == true,
+            onSelected: (_) => setState(() => done = true),
+          ),
+          ChoiceChip(
+            label: const Text('Toate'),
+            selected: done == null,
+            onSelected: (_) => setState(() => done = null),
+          ),
+          FilledButton.icon(
+            onPressed: () => editTask(),
+            icon: const Icon(Icons.add),
+            label: const Text('Task nou'),
+          ),
+        ],
+      ),
+      const SizedBox(height: 12),
+      if (c.filtered(query, done: done).isEmpty)
+        const Text('Niciun task în această listă.'),
+      ...c.filtered(query, done: done).map(taskCard),
+    ],
+  );
+  Widget notesView() => Column(
+    children: [
+      TextField(
+        key: const ValueKey('note-search'),
+        decoration: const InputDecoration(
+          labelText: 'Caută notițe',
+          prefixIcon: Icon(Icons.search),
+        ),
+        onChanged: (v) => setState(() => query = v),
+      ),
+      const SizedBox(height: 12),
+      FilledButton.icon(
+        onPressed: () => editNote(),
+        icon: const Icon(Icons.add),
+        label: const Text('Notiță nouă'),
+      ),
+      const SizedBox(height: 12),
+      ...c.data.notes
+          .where(
+            (n) => '${n.title} ${n.content}'.toLowerCase().contains(
+              query.toLowerCase(),
+            ),
+          )
+          .map(
+            (n) => Card(
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      n.title,
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                    Text(n.content),
+                    Wrap(
+                      children: [
+                        TextButton(
+                          onPressed: () => editNote(n),
+                          child: const Text('Editează'),
+                        ),
+                        TextButton(
+                          onPressed: () => editTask(c.fromNote(n)),
+                          child: const Text('Transformă în task'),
+                        ),
+                        TextButton(
+                          onPressed: () async {
+                            if (await confirm('Ștergi notița?')) {
+                              await c.deleteNote(n);
+                            }
+                          },
+                          child: const Text('Șterge'),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+    ],
+  );
+  @override
+  Widget build(BuildContext context) {
+    if (!c.loaded) {
+      return const Material(
+        color: Colors.transparent,
+        child: Center(child: CircularProgressIndicator()),
+      );
+    }
+    if (!panel) {
+      return Material(
+        color: Colors.transparent,
+        child: SingleChildScrollView(
+          child: Column(
+            children: [
+              if (c.error != null)
+                Text(c.error!, style: const TextStyle(color: Colors.orange)),
+              if (c.data.queue.isNotEmpty) alarmCard(),
+              if (c.summary != null)
+                Card(
+                  child: ListTile(
+                    title: Text(c.summary!),
+                    trailing: IconButton(
+                      tooltip: 'Închide rezumatul',
+                      onPressed: () {
+                        c.summary = null;
+                        update();
+                      },
+                      icon: const Icon(Icons.close),
+                    ),
+                  ),
+                ),
+              if (c.data.focus != null &&
+                  (c.data.focus!.recovery || c.data.focus!.remaining == 0))
+                TextButton(
+                  onPressed: () => togglePanel(true),
+                  child: const Text('Sesiune focus • deschide panoul'),
+                ),
+              Text(
+                'Salut, ${widget.username}!',
+                style: const TextStyle(
+                  color: Colors.white,
+                  shadows: [Shadow(blurRadius: 4, color: Colors.black)],
+                ),
+              ),
+              GestureDetector(
+                onTap: () => togglePanel(),
+                onPanStart: (_) async {
+                  if (widget.native) {
+                    await desktop.drag();
+                  }
+                },
+                onPanEnd: (_) async {
+                  if (widget.native) {
+                    await desktop.show(panel: false, notification: notice);
+                  }
+                },
+                child: Tooltip(
+                  message: 'Click pentru panou • trage pentru mutare',
+                  child: MascotImage(
+                    key: mascotKey,
+                    mood: mood,
+                    width: 180,
+                    height: 220,
+                  ),
+                ),
+              ),
+              TextButton(
+                onPressed: () => togglePanel(),
+                child: const Text('Deschide panoul'),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+    return Scaffold(
+      backgroundColor: const Color(0xFF111318),
+      body: SafeArea(
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
+              child: Row(
+                children: [
+                  const Icon(Icons.auto_awesome, color: Color(0xFFB9A1FF)),
+                  const SizedBox(width: 8),
+                  const Expanded(
+                    child: Text(
+                      'Grigoraș',
+                      style: TextStyle(
+                        fontSize: 20,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'Setări',
+                    onPressed: settings,
+                    icon: const Icon(Icons.settings_outlined),
+                  ),
+                  IconButton(
+                    tooltip: 'Înapoi la mascotă',
+                    onPressed: () => togglePanel(false),
+                    icon: const Icon(Icons.close),
+                  ),
+                ],
+              ),
+            ),
+            Expanded(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(20),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (c.error != null)
+                      Card(
+                        child: Padding(
+                          padding: const EdgeInsets.all(12),
+                          child: Text(c.error!),
+                        ),
+                      ),
+                    if (c.blocked)
+                      const Text(
+                        'Editarea este oprită pentru a proteja fișierele existente.',
+                      )
+                    else ...[
+                      if (c.summary != null)
+                        Card(
+                          child: ListTile(
+                            title: Text(c.summary!),
+                            trailing: IconButton(
+                              tooltip: 'Închide rezumatul',
+                              onPressed: () {
+                                c.summary = null;
+                                update();
+                              },
+                              icon: const Icon(Icons.close),
+                            ),
+                          ),
+                        ),
+                      if (c.data.queue.isNotEmpty) alarmCard(),
+                      if (c.data.focus != null) focusCard(),
+                      if (tab == 0)
+                        todayView()
+                      else if (tab == 1)
+                        tasksView()
+                      else
+                        notesView(),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+            NavigationBar(
+              selectedIndex: tab,
+              onDestinationSelected: (v) => setState(() {
+                tab = v;
+                query = '';
+              }),
+              destinations: const [
+                NavigationDestination(
+                  icon: Icon(Icons.today_outlined),
+                  label: 'Astăzi',
+                ),
+                NavigationDestination(
+                  icon: Icon(Icons.checklist),
+                  label: 'Taskuri',
+                ),
+                NavigationDestination(icon: Icon(Icons.notes), label: 'Notițe'),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

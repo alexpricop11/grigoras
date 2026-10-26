@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="ro">
+<head>
+  <meta charset="UTF-8">
+  <style>
+    * {
+      user-select: none;
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      padding: 0;
+      overflow: hidden;
+      background: transparent;
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-end;
+      height: 100vh;
+    }
+
+    #mascot-container {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      cursor: grab;
+      width: 100%;
+    }
+
+    #mascot-container:active {
+      cursor: grabbing;
+    }
+
+    /* Uniformizarea dimensiunilor pentru toate stările */
+    img#mascot {
+      width: 180px;
+      height: 200px; /* Înălțime fixă pentru toate imaginile */
+      object-fit: contain; /* Păstrează proporțiile fără să distorsioneze imaginea */
+      object-position: bottom center; /* Alinează mascota la bază */
+      filter: drop-shadow(0px 4px 8px rgba(0,0,0,0.25));
+    }
+
+    .taskbar {
+      margin-top: 6px;
+      background: rgba(255, 255, 255, 0.9);
+      backdrop-filter: blur(8px);
+      border: 1px solid rgba(0, 0, 0, 0.1);
+      border-radius: 12px;
+      padding: 4px 6px;
+      display: flex;
+      gap: 3px;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+      flex-wrap: wrap;
+      justify-content: center;
+      max-width: 300px;
+    }
+
+    .btn {
+      background: #f0f0f0;
+      border: 1px solid #ccc;
+      border-radius: 6px;
+      font-size: 10px;
+      padding: 3px 5px;
+      cursor: pointer;
+      font-weight: 600;
+      color: #333;
+      white-space: nowrap;
+    }
+
+    .btn:hover {
+      background: #ff9800;
+      color: white;
+      border-color: #e68a00;
+    }
+  </style>
+</head>
+<body>
+
+  <div id="mascot-container">
+    <img id="mascot" src="assets/grigoras_neutru._no.bg.png" alt="Grigoraș">
+    
+    <div class="taskbar">
+      <button class="btn" onclick="setState('track')">Urmărește</button>
+      <button class="btn" onclick="setState('task')">Task Done</button>
+      <button class="btn" onclick="setState('think')">Gândește</button>
+      <button class="btn" onclick="setState('bored')">Plictisit</button>
+      <button class="btn" onclick="setState('hi')">Salut</button>
+      <button class="btn" onclick="setState('happy')">Fericit</button>
+      <button class="btn" onclick="setState('sad')">Trist</button>
+    </div>
+  </div>
+
+  <script>
+    const { ipcRenderer } = require('electron');
+    const mascot = document.getElementById('mascot');
+    const container = document.getElementById('mascot-container');
+
+    // Denumirile potrivite exact după fișierele tale
+    const images = {
+      neutru: 'assets/grigoras_neutru._no.bg.png',
+      stanga: 'assets/grigoras_stanga_no.bg.png',
+      dreapta: 'assets/grigoras_dreapta_no.bg.png',
+      sus: 'assets/grigoras_sus_no.bg.png',
+      jos: 'assets/grigoras_jos._no.bg.png',
+      taskDone: 'assets/grigoras_cand_ai_terminat_un_task._no.bg.png',
+      think: 'assets/grigoras_think_no.bg.png',
+      bored: 'assets/grigoras_plictisit._no.bg.png', // Cu punct corectat
+      hi: 'assets/grigoras_hi_no.bg.png',
+      happy: 'assets/grigroas_happy_no.bg.png',
+      sad: 'assets/grigoras_sad_no.bg.png'
+    };
+
+    let currentState = 'track';
+
+    function setState(state) {
+      currentState = state;
+      if (state === 'task') mascot.src = images.taskDone;
+      if (state === 'think') mascot.src = images.think;
+      if (state === 'bored') mascot.src = images.bored;
+      if (state === 'hi') mascot.src = images.hi;
+      if (state === 'happy') mascot.src = images.happy;
+      if (state === 'sad') mascot.src = images.sad;
+      if (state === 'track') mascot.src = images.neutru;
+    }
+
+    // Urmărire mișcare mouse
+    window.addEventListener('mousemove', (e) => {
+      if (currentState !== 'track') return;
+
+      const rect = mascot.getBoundingClientRect();
+      const mascotX = rect.left + rect.width / 2;
+      const mascotY = rect.top + rect.height / 2;
+
+      const diffX = e.clientX - mascotX;
+      const diffY = e.clientY - mascotY;
+
+      if (Math.abs(diffX) > Math.abs(diffY)) {
+        if (diffX > 30) mascot.src = images.dreapta;
+        else if (diffX < -30) mascot.src = images.stanga;
+        else mascot.src = images.neutru;
+      } else {
+        if (diffY < -30) mascot.src = images.sus;
+        else if (diffY > 30) mascot.src = images.jos;
+        else mascot.src = images.neutru;
+      }
+    });
+
+    // Mutare fereastră prin Drag & Drop
+    let isDragging = false;
+    let startX, startY;
+
+    container.addEventListener('mousedown', (e) => {
+      if (e.target.tagName === 'BUTTON') return;
+      isDragging = true;
+      startX = e.clientX;
+      startY = e.clientY;
+    });
+
+    window.addEventListener('mousemove', (e) => {
+      if (isDragging) {
+        const deltaX = e.clientX - startX;
+        const deltaY = e.clientY - startY;
+        ipcRenderer.send('move-window', { x: deltaX, y: deltaY });
+      }
+    });
+
+    window.addEventListener('mouseup', () => {
+      isDragging = false;
+    });
+  </script>
+</body>
+</html>
