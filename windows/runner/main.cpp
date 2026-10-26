@@ -1,12 +1,33 @@
 #include <flutter/dart_project.h>
 #include <flutter/flutter_view_controller.h>
 #include <windows.h>
+#include <memory>
 
 #include "flutter_window.h"
 #include "utils.h"
 
 int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
                       _In_ wchar_t *command_line, _In_ int show_command) {
+  // Hold the mutex for the entire process lifetime, before starting Dart or
+  // loading user data. A second launch only brings the existing window forward.
+  ::SetLastError(ERROR_SUCCESS);
+  HANDLE mutex = ::CreateMutexW(nullptr, FALSE, L"Local\\Grigoras.Desktop.Primary.v1");
+  const DWORD mutex_status = ::GetLastError();
+  if (mutex == nullptr) {
+    ::MessageBoxW(nullptr, L"Grigora\u0219 nu poate verifica dac\u0103 aplica\u021bia ruleaz\u0103 deja.",
+                  L"Grigora\u0219", MB_OK | MB_ICONERROR);
+    return EXIT_FAILURE;
+  }
+  std::unique_ptr<void, decltype(&::CloseHandle)> instance_guard(mutex, &::CloseHandle);
+  if (mutex_status == ERROR_ALREADY_EXISTS) {
+    ::EnumWindows([](HWND hwnd, LPARAM) -> BOOL {
+      if (::GetPropW(hwnd, L"Grigoras.PrimaryWindow") == nullptr) return TRUE;
+      ::ShowWindow(hwnd, ::IsIconic(hwnd) ? SW_RESTORE : SW_SHOW);
+      ::SetForegroundWindow(hwnd);
+      return FALSE;
+    }, 0);
+    return EXIT_SUCCESS;
+  }
   // Attach to console when present (e.g., 'flutter run') or create a
   // new console when running with a debugger.
   if (!::AttachConsole(ATTACH_PARENT_PROCESS) && ::IsDebuggerPresent()) {
@@ -31,6 +52,7 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
     return EXIT_FAILURE;
   }
   window.SetQuitOnClose(true);
+  ::SetPropW(window.GetHandle(), L"Grigoras.PrimaryWindow", reinterpret_cast<HANDLE>(1));
 
   ::MSG msg;
   while (::GetMessage(&msg, nullptr, 0, 0)) {

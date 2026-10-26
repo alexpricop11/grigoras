@@ -11,9 +11,34 @@ import 'package:grigoras/models/app_data.dart';
 import 'package:grigoras/repositories/local_repository.dart';
 import 'package:grigoras/services/windows_access.dart';
 import 'package:grigoras/widgets/companion.dart';
+import 'package:grigoras/screens/start_screen.dart';
+import 'package:grigoras/services/user_preferences_services.dart';
+import 'package:screen_retriever/screen_retriever.dart';
+
+class IntegrationRepository extends LocalRepository {
+  IntegrationRepository(super.directory);
+  bool failWrites = false;
+  @override
+  Future<void> save(AppData data) async {
+    if (failWrites) throw const FileSystemException('Test write failure');
+    await super.save(data);
+  }
+}
+
+class IntegrationPreferences extends UserPreferencesServices {
+  String? name;
+  @override
+  Future<String?> getUserName() async => name;
+  @override
+  Future<String?> saveUserName(String value) async => name = value.trim();
+}
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+  setUpAll(() async {
+    await windowManager.ensureInitialized();
+    await windowManager.waitUntilReadyToShow();
+  });
   testWidgets(
     'Windows channel, real panel size, anchor restoration and screenshot',
     (tester) async {
@@ -29,7 +54,8 @@ void main() {
       expect(state.idleSeconds, greaterThanOrEqualTo(0));
       expect(state.localX, isNotNull);
       final dir = await Directory.systemTemp.createTemp('grigoras_integration');
-      final c = AppController(LocalRepository(dir), windows: native);
+      final repository = IntegrationRepository(dir);
+      final c = AppController(repository, windows: native);
       await c.load(runTimer: false);
       await c.putTask(
         Task(
@@ -42,11 +68,12 @@ void main() {
       );
       final key = GlobalKey();
       await tester.pumpWidget(
-        MaterialApp(
-          theme: ThemeData.dark(useMaterial3: true),
-          home: RepaintBoundary(
-            key: key,
-            child: Companion(username: 'Alex', controller: c),
+        RepaintBoundary(
+          key: key,
+          child: MaterialApp(
+            debugShowCheckedModeBanner: false,
+            theme: ThemeData.dark(useMaterial3: true),
+            home: Companion(username: 'Alex', controller: c),
           ),
         ),
       );
@@ -100,10 +127,105 @@ void main() {
       await tester.pumpAndSettle();
       expect((await windowManager.getSize()).width, closeTo(280, 2));
       expect(c.data.queue, isEmpty);
+      expect(await windowManager.isPreventClose(), true);
+      repository.failWrites = true;
+      await windowManager.close();
+      for (var i = 0; i < 30; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+        if (find.text('Taskuri').evaluate().isNotEmpty) break;
+      }
+      await tester.pumpAndSettle();
+      expect(c.error, contains('Salvarea a eșuat'));
+      expect(find.text('Taskuri'), findsOneWidget);
+      expect(find.text('Reîncearcă salvarea'), findsOneWidget);
+      final errorImage = await boundary.toImage(pixelRatio: 1);
+      final errorBytes = await errorImage.toByteData(
+        format: ui.ImageByteFormat.png,
+      );
+      await File('D:/grigoras/.qa/ui/storage-error.png')
+          .writeAsBytes(errorBytes!.buffer.asUint8List());
+      errorImage.dispose();
+      repository.failWrites = false;
+      await tester.tap(find.text('Reîncearcă salvarea'));
+      await tester.pumpAndSettle();
+      expect(c.error, isNull);
+      await tester.tap(find.byTooltip('Setări'));
+      await tester.pumpAndSettle();
+      final settingsImage = await boundary.toImage(pixelRatio: 1);
+      final settingsBytes = await settingsImage.toByteData(
+        format: ui.ImageByteFormat.png,
+      );
+      await File('D:/grigoras/.qa/ui/settings-alexandru.png')
+          .writeAsBytes(settingsBytes!.buffer.asUint8List());
+      settingsImage.dispose();
+      await tester.tap(find.text('Înapoi'));
+      await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());
       c.dispose();
       await dir.delete(recursive: true);
+    },
+  );
+  testWidgets(
+    'Windows startup saves name and places the mascot on the visible monitor',
+    (tester) async {
+      await windowManager.ensureInitialized();
+      await windowManager.setSize(const Size(500, 500));
+      await windowManager.setPosition(const Offset(100, 100));
+      final prefs = IntegrationPreferences();
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData.dark(),
+          home: StartScreen(
+            preferences: prefs,
+            companionBuilder: (name) =>
+                Center(child: Text('Mascotă pentru $name')),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'Alexandru');
+      await tester.ensureVisible(find.text('Începe sesiunea'));
+      await tester.tap(find.text('Începe sesiunea'));
+      await tester.pumpAndSettle();
+      expect(find.text('Mascotă pentru Alexandru'), findsOneWidget);
+      expect(prefs.name, 'Alexandru');
+      final display = await screenRetriever.getPrimaryDisplay();
+      final area =
+          (display.visiblePosition ?? Offset.zero) &
+          (display.visibleSize ?? display.size);
+      final bounds = await windowManager.getBounds();
+      expect(bounds.left, greaterThanOrEqualTo(area.left));
+      expect(bounds.top, greaterThanOrEqualTo(area.top));
+      expect(bounds.right, lessThanOrEqualTo(area.right + 2));
+      expect(bounds.bottom, lessThanOrEqualTo(area.bottom + 2));
+      expect(await windowManager.isAlwaysOnTop(), true);
+      expect(await windowManager.isSkipTaskbar(), true);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+  testWidgets(
+    'A second Windows launch exits without creating another application',
+    (tester) async {
+      final exe = Platform.resolvedExecutable;
+      expect(exe.toLowerCase(), endsWith('grigoras.exe'));
+      final secondary = await Process.start(
+        exe,
+        [],
+        workingDirectory: File(exe).parent.path,
+      );
+      try {
+        final exit = await secondary.exitCode.timeout(
+          const Duration(seconds: 10),
+        );
+        expect(exit, 0);
+        expect(await windowManager.isVisible(), true);
+        expect((await NativeWindowsAccess().read()).x.isFinite, true);
+      } finally {
+        secondary.kill();
+      }
+      await tester.pump();
     },
   );
 }

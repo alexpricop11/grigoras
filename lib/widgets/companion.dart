@@ -2,13 +2,14 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'package:window_manager/window_manager.dart';
 
 import '../controllers/app_controller.dart';
 import '../models/app_data.dart';
 import '../repositories/local_repository.dart';
 import '../services/windows_access.dart';
+import '../services/user_preferences_services.dart';
+import 'settings_dialog.dart';
 import '../services/desktop_window_service.dart';
 import '../services/mascot_state_service.dart';
 import 'grigoras_mascot.dart';
@@ -25,15 +26,21 @@ class Companion extends StatefulWidget {
     required this.username,
     this.controller,
     this.native = true,
+    this.preferences,
+    this.playAlarmSound,
+    this.onExit,
   });
   final String username;
   final AppController? controller;
   final bool native;
+  final UserPreferencesServices? preferences;
+  final Future<void> Function()? playAlarmSound;
+  final Future<void> Function()? onExit;
   @override
   State<Companion> createState() => _CompanionState();
 }
 
-class _CompanionState extends State<Companion> {
+class _CompanionState extends State<Companion> with WindowListener {
   late AppController c;
   bool panel = false, sound = true, tracking = true, transition = false;
   int tab = 0;
@@ -43,6 +50,9 @@ class _CompanionState extends State<Companion> {
   final mascotKey = GlobalKey();
   bool notice = false;
   String? sounded;
+  String? preferencesError;
+  bool preferencesLoaded = false, closing = false;
+  late final UserPreferencesServices preferences;
   @override
   void initState() {
     super.initState();
@@ -56,26 +66,84 @@ class _CompanionState extends State<Companion> {
           ),
           windows: NativeWindowsAccess(),
         );
+    preferences = widget.preferences ?? UserPreferencesServices();
     c.addListener(update);
+    if (widget.native) windowManager.addListener(this);
     initialize();
   }
 
   Future<void> initialize() async {
-    final prefs = await SharedPreferences.getInstance();
-    sound = prefs.getBool('sound') ?? true;
-    tracking = prefs.getBool('tracking') ?? true;
-    if (widget.native) await desktop.initialize();
+    try {
+      final settings = await preferences.loadSettings();
+      sound = settings.sound;
+      tracking = settings.tracking;
+    } catch (_) {
+      sound = false;
+      preferencesError = 'Preferințele nu pot fi citite. Verifică setările înainte de a activa sunetul.';
+    }
+    if (!mounted) return;
+    preferencesLoaded = true;
+    if (widget.native) {
+      await desktop.initialize();
+      await windowManager.setPreventClose(true);
+    }
     if (!mounted) return;
     if (!c.loaded) await c.load();
     if (mounted) update();
   }
 
+  Future<void> playSound() async {
+    try {
+      await (widget.playAlarmSound?.call() ??
+          SystemSound.play(SystemSoundType.alert));
+    } catch (_) {
+      if (mounted) {
+        setState(
+          () => preferencesError = 'Sunetul alarmei nu a putut fi redat. Notificarea rămâne disponibilă.',
+        );
+      }
+    }
+  }
+
+  Future<bool> closeApplication() async {
+    if (closing) return false;
+    closing = true;
+    try {
+      final dataSaved = c.prepareToClose();
+      await preferences.prepareToClose();
+      if (!await dataSaved) {
+        preferences.cancelClose();
+        return false;
+      }
+      if (widget.onExit != null) {
+        await widget.onExit!();
+      } else if (widget.native) {
+        await windowManager.destroy();
+      }
+      return true;
+    } catch (_) {
+      c.cancelClose();
+      preferences.cancelClose();
+      rethrow;
+    } finally {
+      closing = false;
+    }
+  }
+
+  @override
+  void onWindowClose() async {
+    final closed = await closeApplication();
+    if (!closed && mounted) await togglePanel(true);
+  }
+
   void update() {
-    if (!mounted) return;
+    if (!mounted || !preferencesLoaded) return;
     final first = c.data.queue.firstOrNull;
     if (first != null && sounded != first) {
       sounded = first;
-      if (sound && widget.native) SystemSound.play(SystemSoundType.alert);
+      if (sound && (widget.native || widget.playAlarmSound != null)) {
+        playSound();
+      }
     }
     if (first == null) sounded = null;
     final nextNotice = c.data.queue.isNotEmpty || c.summary != null;
@@ -88,6 +156,10 @@ class _CompanionState extends State<Companion> {
 
   @override
   void dispose() {
+    if (widget.native) {
+      windowManager.removeListener(this);
+      windowManager.setPreventClose(false);
+    }
     c.removeListener(update);
     if (widget.controller == null) c.dispose();
     super.dispose();
@@ -142,7 +214,20 @@ class _CompanionState extends State<Companion> {
     required BuildContext context,
     required WidgetBuilder builder,
   }) async {
-    final route = DialogRoute<T>(context: context, builder: builder);
+    final route = DialogRoute<T>(
+      context: context,
+      builder: (dialogContext) => ListenableBuilder(
+        listenable: c,
+        builder: (_, child) => PopScope(
+          canPop: !c.closing,
+          child: ExcludeFocus(
+            excluding: c.closing,
+            child: AbsorbPointer(absorbing: c.closing, child: child),
+          ),
+        ),
+        child: Builder(builder: builder),
+      ),
+    );
     final result = await Navigator.of(context).push(route);
     await route.completed;
     return result;
@@ -155,6 +240,7 @@ class _CompanionState extends State<Companion> {
     final form = GlobalKey<FormState>();
     DateTime? due = t.due, alarm = t.alarm;
     var priority = t.priority, repeat = t.repeat;
+    var submitted = false;
     Future<DateTime?> pick(DateTime? current) async {
       final now = c.clock().toLocal();
       final d = await showDatePicker(
@@ -174,7 +260,7 @@ class _CompanionState extends State<Companion> {
     }
 
     if (!mounted) return;
-    final accepted = await safeDialog<bool>(
+    await safeDialog<bool>(
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, local) => AlertDialog(
@@ -280,8 +366,28 @@ class _CompanionState extends State<Companion> {
               child: const Text('Anulează'),
             ),
             FilledButton(
-              onPressed: () {
-                if (form.currentState!.validate()) Navigator.pop(ctx, true);
+              onPressed: () async {
+                if (submitted || c.closing || c.blocked) return;
+                if (!form.currentState!.validate()) return;
+                submitted = true;
+                // Accept the edit before dismissing the route. Closing can
+                // start during the route's reverse animation.
+                final saved = c.putTask(
+                  Task(
+                    id: t.id,
+                    title: title.text,
+                    description: description.text,
+                    priority: priority,
+                    due: due,
+                    alarm: alarm,
+                    repeat: repeat,
+                    completed: t.completed,
+                    nextId: t.nextId,
+                    alarmHandled: alarm == t.alarm ? t.alarmHandled : false,
+                  ),
+                );
+                Navigator.pop(ctx, true);
+                await saved;
               },
               child: const Text('Salvează'),
             ),
@@ -289,22 +395,6 @@ class _CompanionState extends State<Companion> {
         ),
       ),
     );
-    if (accepted == true) {
-      await c.putTask(
-        Task(
-          id: t.id,
-          title: title.text,
-          description: description.text,
-          priority: priority,
-          due: due,
-          alarm: alarm,
-          repeat: repeat,
-          completed: t.completed,
-          nextId: t.nextId,
-          alarmHandled: alarm == t.alarm ? t.alarmHandled : false,
-        ),
-      );
-    }
     title.dispose();
     description.dispose();
   }
@@ -313,7 +403,8 @@ class _CompanionState extends State<Companion> {
     final title = TextEditingController(text: n?.title),
         body = TextEditingController(text: n?.content);
     final form = GlobalKey<FormState>();
-    final accepted = await safeDialog<bool>(
+    var submitted = false;
+    await safeDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text(n == null ? 'Notiță nouă' : 'Editează notița'),
@@ -349,17 +440,21 @@ class _CompanionState extends State<Companion> {
             child: const Text('Anulează'),
           ),
           FilledButton(
-            onPressed: () {
-              if (form.currentState!.validate()) Navigator.pop(ctx, true);
+            onPressed: () async {
+              if (submitted || c.closing || c.blocked) return;
+              if (!form.currentState!.validate()) return;
+              submitted = true;
+              final saved = c.putNote(
+                Note(n?.id ?? c.id(), title.text.trim(), body.text),
+              );
+              Navigator.pop(ctx, true);
+              await saved;
             },
             child: const Text('Salvează'),
           ),
         ],
       ),
     );
-    if (accepted == true) {
-      await c.putNote(Note(n?.id ?? c.id(), title.text.trim(), body.text));
-    }
     title.dispose();
     body.dispose();
   }
@@ -386,53 +481,43 @@ class _CompanionState extends State<Companion> {
   Future<void> settings() async {
     await safeDialog<void>(
       context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, local) => AlertDialog(
-          title: const Text('Setări'),
-          scrollable: true,
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (c.error != null) Text(c.error!),
-              SwitchListTile(
-                title: const Text('Sunet alarme'),
-                value: sound,
-                onChanged: (v) async {
-                  final p = await SharedPreferences.getInstance();
-                  await p.setBool('sound', v);
-                  local(() => sound = v);
-                },
-              ),
-              SwitchListTile(
-                title: const Text('Urmărește cursorul'),
-                value: tracking,
-                onChanged: (v) async {
-                  final p = await SharedPreferences.getInstance();
-                  await p.setBool('tracking', v);
-                  local(() => tracking = v);
-                },
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: const Text('Înapoi'),
-            ),
-            TextButton(
-              onPressed: () async {
-                final saved = await c.save();
-                if (saved && widget.native) await windowManager.destroy();
-                if (!saved && ctx.mounted) local(() {});
-              },
-              child: const Text('Închide aplicația'),
-            ),
-          ],
-        ),
+      builder: (_) => SettingsDialog(
+        settings: UserSettings(sound: sound, tracking: tracking),
+        preferences: preferences,
+        initialError: preferencesError ?? c.error,
+        dataError: () => c.error,
+        onChanged: (value) {
+          if (mounted) {
+            setState(() {
+              sound = value.sound;
+              tracking = value.tracking;
+              preferencesError = null;
+            });
+          }
+        },
+        onCloseApplication: closeApplication,
       ),
     );
     if (mounted) setState(() {});
   }
+
+  Widget storageStatus() => Card(
+    child: Padding(
+      padding: const EdgeInsets.all(12),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(c.error!),
+          if (!c.blocked && c.error!.startsWith('Salvarea a eșuat'))
+            TextButton(
+              onPressed: c.save,
+              child: const Text('Reîncearcă salvarea'),
+            ),
+        ],
+      ),
+    ),
+  );
 
   Widget taskCard(Task t) => Card(
     child: Padding(
@@ -740,6 +825,13 @@ class _CompanionState extends State<Companion> {
   );
   @override
   Widget build(BuildContext context) {
+    return ExcludeFocus(
+      excluding: c.closing,
+      child: AbsorbPointer(absorbing: c.closing, child: buildContent(context)),
+    );
+  }
+
+  Widget buildContent(BuildContext context) {
     if (!c.loaded) {
       return const Material(
         color: Colors.transparent,
@@ -752,8 +844,12 @@ class _CompanionState extends State<Companion> {
         child: SingleChildScrollView(
           child: Column(
             children: [
-              if (c.error != null)
-                Text(c.error!, style: const TextStyle(color: Colors.orange)),
+              if (c.error != null) storageStatus(),
+              if (preferencesError != null)
+                Text(
+                  preferencesError!,
+                  style: const TextStyle(color: Colors.orange),
+                ),
               if (c.data.queue.isNotEmpty) alarmCard(),
               if (c.summary != null)
                 Card(
@@ -852,12 +948,11 @@ class _CompanionState extends State<Companion> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    if (c.error != null)
-                      Card(
-                        child: Padding(
-                          padding: const EdgeInsets.all(12),
-                          child: Text(c.error!),
-                        ),
+                    if (c.error != null) storageStatus(),
+                    if (preferencesError != null)
+                      Text(
+                        preferencesError!,
+                        style: const TextStyle(color: Colors.orange),
                       ),
                     if (c.blocked)
                       const Text(

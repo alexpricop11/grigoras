@@ -8,22 +8,31 @@ import '../widgets/companion.dart';
 import '../services/desktop_window_service.dart';
 
 class StartScreen extends StatefulWidget {
-  const StartScreen({super.key});
+  const StartScreen({
+    super.key,
+    this.preferences,
+    this.prepareDesktop,
+    this.companionBuilder,
+  });
+  final UserPreferencesServices? preferences;
+  final Future<void> Function()? prepareDesktop;
+  final Widget Function(String)? companionBuilder;
 
   @override
   State<StartScreen> createState() => _StartScreenState();
 }
 
 class _StartScreenState extends State<StartScreen> {
-  final UserPreferencesServices _userPreferencesService =
-      UserPreferencesServices();
+  late final UserPreferencesServices _userPreferencesService;
   String? username;
   final TextEditingController nameController = TextEditingController();
-  bool sessionStarted = false;
+  bool sessionStarted = false, loadingName = true, starting = false;
+  String? nameError, startupError;
 
   @override
   void initState() {
     super.initState();
+    _userPreferencesService = widget.preferences ?? UserPreferencesServices();
     loadUserName();
   }
 
@@ -34,38 +43,60 @@ class _StartScreenState extends State<StartScreen> {
   }
 
   Future<void> loadUserName() async {
-    final savedName = await _userPreferencesService.getUserName();
-    if (!mounted) return;
-    setState(() {
-      username = savedName;
-      if (savedName != null) {
-        nameController.text = savedName;
+    try {
+      final savedName = await _userPreferencesService.getUserName();
+      if (!mounted) return;
+      setState(() {
+        username = savedName;
+        nameController.text = savedName ?? '';
+      });
+    } catch (_) {
+      if (mounted) {
+        setState(
+          () => startupError =
+              'Numele salvat nu poate fi citit. Îl poți introduce din nou.',
+        );
       }
-    });
-  }
-
-  Future<String?> saveUserName() async {
-    final name = await _userPreferencesService.saveUserName(
-      nameController.text,
-    );
-
-    if (name == null || !mounted) {
-      return null;
+    } finally {
+      if (mounted) setState(() => loadingName = false);
     }
-
-    setState(() {
-      username = name;
-    });
-    return name;
   }
 
   Future<void> startSession() async {
-    final name = await saveUserName();
-
-    if (name == null) {
+    if (starting || loadingName) return;
+    if (nameController.text.trim().isEmpty) {
+      setState(() => nameError = 'Introdu numele tău.');
       return;
     }
+    setState(() {
+      starting = true;
+      nameError = null;
+      startupError = null;
+    });
+    try {
+      final name = await _userPreferencesService.saveUserName(
+        nameController.text,
+      );
+      if (!mounted) return;
+      if (name == null) throw StateError('Numele este obligatoriu.');
+      await (widget.prepareDesktop?.call() ?? prepareDesktop());
+      if (!mounted) return;
+      setState(() {
+        username = name;
+        sessionStarted = true;
+      });
+    } catch (_) {
+      if (mounted) {
+        setState(
+          () => startupError = 'Sesiunea nu a putut fi pornită. Verifică salvarea numelui și încearcă din nou.',
+        );
+      }
+    } finally {
+      if (mounted) setState(() => starting = false);
+    }
+  }
 
+  Future<void> prepareDesktop() async {
     const mascotSize = Size(280, 320);
 
     final display = await screenRetriever.getPrimaryDisplay();
@@ -91,11 +122,6 @@ class _StartScreenState extends State<StartScreen> {
     );
     await windowManager.setSize(bounds.size);
     await windowManager.setPosition(bounds.topLeft);
-
-    if (!mounted) return;
-    setState(() {
-      sessionStarted = true;
-    });
   }
 
   @override
@@ -111,7 +137,8 @@ class _StartScreenState extends State<StartScreen> {
   }
 
   Widget buildMascot() {
-    return Companion(username: username ?? 'prietene');
+    return widget.companionBuilder?.call(username ?? 'prietene') ??
+        Companion(username: username ?? 'prietene');
   }
 
   Widget buildFirstStart() {
@@ -168,9 +195,16 @@ class _StartScreenState extends State<StartScreen> {
 
               TextField(
                 controller: nameController,
+                enabled: !loadingName && !starting,
+                textInputAction: TextInputAction.done,
+                onSubmitted: (_) => startSession(),
+                onChanged: (_) {
+                  if (nameError != null) setState(() => nameError = null);
+                },
                 style: const TextStyle(color: Colors.white),
                 decoration: InputDecoration(
                   hintText: 'Numele tău',
+                  errorText: nameError,
                   hintStyle: const TextStyle(color: Color(0xFF6B7280)),
 
                   filled: true,
@@ -201,13 +235,21 @@ class _StartScreenState extends State<StartScreen> {
                 ),
               ),
 
+              if (startupError != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 12),
+                  child: Text(
+                    startupError!,
+                    style: const TextStyle(color: Colors.orange),
+                  ),
+                ),
               const SizedBox(height: 24),
 
               SizedBox(
                 width: double.infinity,
                 height: 50,
                 child: ElevatedButton(
-                  onPressed: startSession,
+                  onPressed: loadingName || starting ? null : startSession,
 
                   style: ElevatedButton.styleFrom(
                     backgroundColor: const Color(0xFF6366F1),
@@ -220,20 +262,20 @@ class _StartScreenState extends State<StartScreen> {
                     ),
                   ),
 
-                  child: const Row(
+                  child: Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      Text(
-                        'Începe sesiunea',
-                        style: TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w600,
+                      Flexible(
+                        child: Text(
+                          starting ? 'Se pornește…' : 'Începe sesiunea',
+                          style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w600,
+                          ),
                         ),
                       ),
-
-                      SizedBox(width: 8),
-
-                      Icon(Icons.arrow_forward_rounded, size: 18),
+                      const SizedBox(width: 8),
+                      const Icon(Icons.arrow_forward_rounded, size: 18),
                     ],
                   ),
                 ),
@@ -242,13 +284,6 @@ class _StartScreenState extends State<StartScreen> {
           ),
         ),
       ),
-    );
-  }
-
-  Widget buildWelcomeBack() {
-    return Text(
-      'Salut $username',
-      style: TextStyle(fontSize: 26, fontWeight: FontWeight.bold),
     );
   }
 }

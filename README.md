@@ -30,3 +30,5 @@ Executabilul: `build\windows\x64\runner\Release\grigoras.exe`. Pentru distribuir
 
 Cerințele sunt în `Grigoras_Cerinte_Functionale_V1_diagram.docx`, iar arhitectura editabilă în `schema_grigoras.drawio`. Scriptul `tools/update_documentation.py` reproduce documentația și păstrează prima versiune sursă în `.qa/source`.
 # grigoras
+
+Partea lui Pricop Alexandru (pornire, alarme, salvare și setări) este descrisă în [docs/PRICOP_ALEXANDRU.md](docs/PRICOP_ALEXANDRU.md).

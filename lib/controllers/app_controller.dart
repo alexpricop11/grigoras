@@ -23,12 +23,20 @@ class AppController extends ChangeNotifier {
   DateTime? celebration;
   late DateTime greetingUntil;
   Timer? timer;
-  int _sequence = 0, _ticks = 0;
+  int _sequence = 0;
   bool _disposed = false, _ticking = false;
-  DateTime? _lastTick;
+  bool closing = false;
+  Future<void>? _loading;
+  Future<bool>? _closeOperation;
+  Completer<void>? _tickDone;
+  DateTime? _lastAlarmCheck;
   String id() =>
       '${clock().microsecondsSinceEpoch}-${_sequence++}-${Random.secure().nextInt(0x7fffffff)}';
-  Future<void> load({bool runTimer = true}) async {
+  Future<void> load({bool runTimer = true}) {
+    return _loading = _load(runTimer: runTimer);
+  }
+
+  Future<void> _load({required bool runTimer}) async {
     greetingUntil = clock().add(const Duration(seconds: 5));
     try {
       data = await repository.load();
@@ -39,6 +47,7 @@ class AppController extends ChangeNotifier {
       }
       error = repository.warning;
       alarms.check(data, clock());
+      _lastAlarmCheck = clock();
       await save();
     } catch (e) {
       error = '$e';
@@ -53,6 +62,11 @@ class AppController extends ChangeNotifier {
   }
 
   Future<bool> save() async {
+    if (closing) return false;
+    return _saveSnapshot();
+  }
+
+  Future<bool> _saveSnapshot() async {
     if (blocked) return false;
     try {
       await repository.save(data);
@@ -68,7 +82,32 @@ class AppController extends ChangeNotifier {
     }
   }
 
+  /// Freeze changes before queuing the final snapshot behind existing writes.
+  Future<bool> prepareToClose() {
+    if (_closeOperation != null) return _closeOperation!;
+    closing = true;
+    final operation = _finishClose();
+    _closeOperation = operation;
+    if (!_disposed) notifyListeners();
+    return operation;
+  }
+
+  Future<bool> _finishClose() async {
+    await _loading;
+    await _tickDone?.future;
+    final saved = blocked || await _saveSnapshot();
+    if (!saved) cancelClose();
+    return saved;
+  }
+
+  void cancelClose() {
+    closing = false;
+    _closeOperation = null;
+    if (!_disposed) notifyListeners();
+  }
+
   Future<void> changed() async {
+    if (closing || blocked) return;
     alarms.check(data, clock());
     notifyListeners();
     await save();
@@ -114,9 +153,13 @@ class AppController extends ChangeNotifier {
   }
 
   Future<void> putTask(Task t) async {
+    if (closing || blocked) return;
     t.title = t.title.trim();
     if (t.title.isEmpty) throw ArgumentError('Titlul este obligatoriu');
     final i = data.tasks.indexWhere((x) => x.id == t.id);
+    if (i >= 0 && data.tasks[i].alarm != t.alarm) {
+      t.alarmHandled = false;
+    }
     if (i < 0) {
       data.tasks.add(t);
     } else {
@@ -126,6 +169,7 @@ class AppController extends ChangeNotifier {
   }
 
   Future<void> complete(Task t) async {
+    if (closing || blocked) return;
     if (t.done) {
       t.completed = null;
       await changed();
@@ -173,23 +217,27 @@ class AppController extends ChangeNotifier {
   }
 
   Future<void> deleteTask(Task t) async {
+    if (closing || blocked) return;
     data.tasks.remove(t);
     if (data.focus?.taskId == t.id) data.focus = null;
     await changed();
   }
 
   Future<void> dismiss(Task t) async {
+    if (closing || blocked) return;
     t.alarmHandled = true;
     await changed();
   }
 
   Future<void> snooze(Task t) async {
+    if (closing || blocked) return;
     t.alarm = clock().add(const Duration(minutes: 10)).toUtc();
     t.alarmHandled = false;
     await changed();
   }
 
   Future<void> putNote(Note n) async {
+    if (closing || blocked) return;
     if (n.title.trim().isEmpty) throw ArgumentError('Titlul este obligatoriu');
     final i = data.notes.indexWhere((x) => x.id == n.id);
     if (i < 0) {
@@ -203,11 +251,13 @@ class AppController extends ChangeNotifier {
   Task fromNote(Note n) =>
       Task(id: id(), title: n.title, description: n.content);
   Future<void> deleteNote(Note n) async {
+    if (closing || blocked) return;
     data.notes.remove(n);
     await changed();
   }
 
   Future<void> startFocus(Task t, {bool isBreak = false}) async {
+    if (closing || blocked) return;
     if (data.focus != null) return;
     data.focus = FocusSession(
       t.id,
@@ -219,6 +269,7 @@ class AppController extends ChangeNotifier {
   }
 
   Future<void> pauseFocus() async {
+    if (closing || blocked) return;
     final s = data.focus;
     if (s == null) return;
     if (s.paused) {
@@ -233,33 +284,42 @@ class AppController extends ChangeNotifier {
   }
 
   Future<void> stopFocus() async {
+    if (closing || blocked) return;
     data.focus = null;
     await changed();
   }
 
   Future<void> tick() async {
-    if (_disposed || _ticking) return;
+    if (_disposed || _ticking || closing || blocked) return;
     _ticking = true;
-    var persist = focusService.tick(data.focus, clock());
-    if (_ticks++ % 30 == 0 ||
-        (_lastTick != null && clock().difference(_lastTick!).inSeconds > 30)) {
-      persist = alarms.check(data, clock()) || persist;
-    }
-    _lastTick = clock();
+    final done = Completer<void>();
+    _tickDone = done;
     try {
-      pointer = await windows?.read();
-      final nextIdle = (pointer?.idleSeconds ?? 0) >= 300;
-      if (idle && !nextIdle) {
-        summary =
-            'Astăzi: $dailyDone/${daily.length} finalizate. Următoarea alarmă: ${nextAlarm?.title ?? 'niciuna'}${nextAlarm?.alarm == null ? '' : ' • ${nextAlarm!.alarm!.toLocal()}'}';
+      var persist = focusService.tick(data.focus, clock());
+      if (_lastAlarmCheck == null ||
+          clock().isBefore(_lastAlarmCheck!) ||
+          clock().difference(_lastAlarmCheck!) >= const Duration(seconds: 30)) {
+        persist = alarms.check(data, clock()) || persist;
+        _lastAlarmCheck = clock();
       }
-      idle = nextIdle;
-    } catch (_) {
-      /* The native channel is unavailable on other platforms. */
+      try {
+        pointer = await windows?.read();
+        final nextIdle = (pointer?.idleSeconds ?? 0) >= 300;
+        if (idle && !nextIdle) {
+          summary =
+              'Astăzi: $dailyDone/${daily.length} finalizate. Următoarea alarmă: ${nextAlarm?.title ?? 'niciuna'}${nextAlarm?.alarm == null ? '' : ' • ${nextAlarm!.alarm!.toLocal()}'}';
+        }
+        idle = nextIdle;
+      } catch (_) {
+        /* The native channel is unavailable on other platforms. */
+      }
+      if (!_disposed) notifyListeners();
+      if (persist && !closing) await save();
+    } finally {
+      _ticking = false;
+      _tickDone = null;
+      done.complete();
     }
-    if (!_disposed) notifyListeners();
-    if (persist) await save();
-    _ticking = false;
   }
 
   @override

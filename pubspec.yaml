@@ -39,6 +39,7 @@ dependencies:
 
 
 dev_dependencies:
+  shared_preferences_platform_interface: ^2.4.1
   integration_test:
     sdk: flutter
   flutter_test:

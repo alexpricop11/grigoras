@@ -3,16 +3,6 @@ import '../models/app_data.dart';
 class AlarmService {
   bool check(AppData data, DateTime now) {
     final old = data.queue.join(',');
-    data.queue.removeWhere(
-      (id) => !data.tasks.any(
-        (t) =>
-            t.id == id &&
-            !t.done &&
-            !t.alarmHandled &&
-            t.alarm != null &&
-            !t.alarm!.isAfter(now),
-      ),
-    );
     final due =
         data.tasks
             .where(
@@ -23,7 +13,11 @@ class AlarmService {
                   !t.alarm!.isAfter(now),
             )
             .toList()
-          ..sort((a, b) => a.alarm!.compareTo(b.alarm!));
+          ..sort((a, b) {
+            final time = a.alarm!.compareTo(b.alarm!);
+            return time == 0 ? a.id.compareTo(b.id) : time;
+          });
+    data.queue = [];
     for (final t in due) {
       if (!data.queue.contains(t.id)) data.queue.add(t.id);
     }
