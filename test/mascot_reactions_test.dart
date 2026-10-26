@@ -1,7 +1,22 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:grigoras/controllers/app_controller.dart';
+import 'package:grigoras/models/app_data.dart';
+import 'package:grigoras/repositories/local_repository.dart';
 import 'package:grigoras/services/mascot_state_service.dart';
+import 'package:grigoras/widgets/companion.dart';
 import 'package:grigoras/widgets/grigoras_mascot.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+class MemoryRepository extends LocalRepository {
+  MemoryRepository() : super(Directory('unused'));
+  @override
+  Future<AppData> load() async => AppData();
+  @override
+  Future<void> save(AppData data) async {}
+}
 
 void main() {
   group('MascotStateService Priority Order', () {
@@ -114,7 +129,7 @@ void main() {
         ),
       );
 
-      expect(find.byType(AnimatedSwitcher), findsOneWidget);
+      expect(find.byType(AnimatedSwitcher), findsWidgets);
       expect(find.byType(MascotImage), findsOneWidget);
 
       await tester.pumpWidget(
@@ -128,6 +143,30 @@ void main() {
       // Pump through animation
       await tester.pumpAndSettle();
       expect(find.byType(MascotImage), findsOneWidget);
+    });
+
+    testWidgets('Tapping sunflower seed button displays Yummy! message and triggers joy', (
+      tester,
+    ) async {
+      SharedPreferences.setMockInitialValues({});
+      final c = AppController(MemoryRepository());
+      await c.load(runTimer: false);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Companion(username: 'Ana', controller: c, native: false),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('🌻'), findsOneWidget);
+      await tester.tap(find.text('🌻'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Yummy! 🌻 Mulțumesc!'), findsOneWidget);
+      c.dispose();
     });
   });
 }

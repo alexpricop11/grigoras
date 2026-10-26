@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -49,6 +50,8 @@ class _CompanionState extends State<Companion> with WindowListener {
   final desktop = DesktopWindowService();
   final mascotKey = GlobalKey();
   Offset? _localMousePosition;
+  String? feedingMessage;
+  Timer? feedingTimer;
   bool notice = false;
   String? sounded;
   String? preferencesError;
@@ -157,6 +160,7 @@ class _CompanionState extends State<Companion> with WindowListener {
 
   @override
   void dispose() {
+    feedingTimer?.cancel();
     if (widget.native) {
       windowManager.removeListener(this);
       windowManager.setPreventClose(false);
@@ -164,6 +168,21 @@ class _CompanionState extends State<Companion> with WindowListener {
     c.removeListener(update);
     if (widget.controller == null) c.dispose();
     super.dispose();
+  }
+
+  void feedMascot() {
+    feedingTimer?.cancel();
+    c.celebration = c.clock().add(const Duration(seconds: 3));
+    setState(() {
+      feedingMessage = 'Yummy! 🌻 Mulțumesc!';
+    });
+    feedingTimer = Timer(const Duration(seconds: 3), () {
+      if (mounted) {
+        setState(() {
+          feedingMessage = null;
+        });
+      }
+    });
   }
 
   Future<void> togglePanel([bool? value]) async {
@@ -893,6 +912,30 @@ class _CompanionState extends State<Companion> with WindowListener {
                   onPressed: () => togglePanel(true),
                   child: const Text('Sesiune focus • deschide panoul'),
                 ),
+              if (feedingMessage != null)
+                Container(
+                  margin: const EdgeInsets.only(bottom: 8),
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF9B78FA),
+                    borderRadius: BorderRadius.circular(16),
+                    boxShadow: const [
+                      BoxShadow(
+                        color: Colors.black38,
+                        blurRadius: 6,
+                        offset: Offset(0, 2),
+                      ),
+                    ],
+                  ),
+                  child: Text(
+                    feedingMessage!,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.bold,
+                      fontSize: 14,
+                    ),
+                  ),
+                ),
               Text(
                 'Salut, ${widget.username}!',
                 style: const TextStyle(
@@ -900,55 +943,96 @@ class _CompanionState extends State<Companion> with WindowListener {
                   shadows: [Shadow(blurRadius: 4, color: Colors.black)],
                 ),
               ),
-              Focus(
-                onKeyEvent: (node, event) {
-                  if (event is KeyDownEvent &&
-                      (event.logicalKey == LogicalKeyboardKey.enter ||
-                          event.logicalKey == LogicalKeyboardKey.space)) {
-                    togglePanel();
-                    return KeyEventResult.handled;
-                  }
-                  return KeyEventResult.ignored;
-                },
-                child: MouseRegion(
-                  cursor: SystemMouseCursors.click,
-                  onHover: (event) {
-                    if (tracking && mounted) {
-                      setState(() {
-                        _localMousePosition = event.localPosition;
-                      });
-                    }
-                  },
-                  onExit: (_) {
-                    if (tracking && mounted) {
-                      setState(() {
-                        _localMousePosition = null;
-                      });
-                    }
-                  },
-                  child: GestureDetector(
-                    onTap: () => togglePanel(),
-                    onPanStart: (_) async {
-                      if (widget.native) {
-                        await desktop.drag();
+              const SizedBox(height: 6),
+              Stack(
+                alignment: Alignment.center,
+                children: [
+                  Focus(
+                    onKeyEvent: (node, event) {
+                      if (event is KeyDownEvent &&
+                          (event.logicalKey == LogicalKeyboardKey.enter ||
+                              event.logicalKey == LogicalKeyboardKey.space)) {
+                        togglePanel();
+                        return KeyEventResult.handled;
                       }
+                      return KeyEventResult.ignored;
                     },
-                    onPanEnd: (_) async {
-                      if (widget.native) {
-                        await desktop.show(panel: false, notification: notice);
-                      }
-                    },
-                    child: Tooltip(
-                      message: 'Click pentru panou • trage pentru mutare',
-                      child: MascotImage(
-                        key: mascotKey,
-                        mood: mood,
-                        width: 180,
-                        height: 220,
+                    child: MouseRegion(
+                      cursor: SystemMouseCursors.click,
+                      onHover: (event) {
+                        if (tracking && mounted) {
+                          setState(() {
+                            _localMousePosition = event.localPosition;
+                          });
+                        }
+                      },
+                      onExit: (_) {
+                        if (tracking && mounted) {
+                          setState(() {
+                            _localMousePosition = null;
+                          });
+                        }
+                      },
+                      child: GestureDetector(
+                        onTap: () => togglePanel(),
+                        onPanStart: (_) async {
+                          if (widget.native) {
+                            await desktop.drag();
+                          }
+                        },
+                        onPanEnd: (_) async {
+                          if (widget.native) {
+                            await desktop.show(
+                              panel: false,
+                              notification: notice,
+                            );
+                          }
+                        },
+                        child: Tooltip(
+                          message: 'Click pentru panou • trage pentru mutare',
+                          child: MascotImage(
+                            key: mascotKey,
+                            mood: mood,
+                            width: 180,
+                            height: 220,
+                          ),
+                        ),
                       ),
                     ),
                   ),
-                ),
+                  Positioned(
+                    right: 0,
+                    bottom: 8,
+                    child: Tooltip(
+                      message: 'Hrănește-l pe Grigoraș cu semințe 🌻',
+                      child: InkWell(
+                        onTap: feedMascot,
+                        borderRadius: BorderRadius.circular(20),
+                        child: Container(
+                          padding: const EdgeInsets.all(8),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF2A2240),
+                            shape: BoxShape.circle,
+                            border: Border.all(
+                              color: const Color(0xFF9B78FA),
+                              width: 1.5,
+                            ),
+                            boxShadow: const [
+                              BoxShadow(
+                                color: Colors.black45,
+                                blurRadius: 4,
+                              ),
+                            ],
+                          ),
+                          child: const Text(
+                            '🌻',
+                            style: TextStyle(fontSize: 20),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ],
           ),
