@@ -52,6 +52,7 @@ class _CompanionState extends State<Companion> with WindowListener {
   Offset? _localMousePosition;
   String? feedingMessage;
   Timer? feedingTimer;
+  bool isFeeding = false;
   bool notice = false;
   String? sounded;
   String? preferencesError;
@@ -175,11 +176,13 @@ class _CompanionState extends State<Companion> with WindowListener {
     c.celebration = c.clock().add(const Duration(seconds: 3));
     setState(() {
       feedingMessage = 'Yummy! 🌻 Mulțumesc!';
+      isFeeding = true;
     });
     feedingTimer = Timer(const Duration(seconds: 3), () {
       if (mounted) {
         setState(() {
           feedingMessage = null;
+          isFeeding = false;
         });
       }
     });
@@ -913,26 +916,37 @@ class _CompanionState extends State<Companion> with WindowListener {
                   child: const Text('Sesiune focus • deschide panoul'),
                 ),
               if (feedingMessage != null)
-                Container(
-                  margin: const EdgeInsets.only(bottom: 8),
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFF9B78FA),
-                    borderRadius: BorderRadius.circular(16),
-                    boxShadow: const [
-                      BoxShadow(
-                        color: Colors.black38,
-                        blurRadius: 6,
-                        offset: Offset(0, 2),
+                TweenAnimationBuilder<double>(
+                  tween: Tween(begin: 0.0, end: 1.0),
+                  duration: const Duration(milliseconds: 400),
+                  curve: Curves.elasticOut,
+                  builder: (context, scale, child) {
+                    return Transform.scale(
+                      scale: scale,
+                      child: child,
+                    );
+                  },
+                  child: Container(
+                    margin: const EdgeInsets.only(bottom: 8),
+                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF9B78FA),
+                      borderRadius: BorderRadius.circular(20),
+                      boxShadow: const [
+                        BoxShadow(
+                          color: Colors.black45,
+                          blurRadius: 8,
+                          offset: Offset(0, 4),
+                        ),
+                      ],
+                    ),
+                    child: Text(
+                      feedingMessage!,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 15,
                       ),
-                    ],
-                  ),
-                  child: Text(
-                    feedingMessage!,
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontWeight: FontWeight.bold,
-                      fontSize: 14,
                     ),
                   ),
                 ),
@@ -1000,6 +1014,42 @@ class _CompanionState extends State<Companion> with WindowListener {
                       ),
                     ),
                   ),
+                  if (isFeeding) ...[
+                    Positioned(
+                      right: 15,
+                      bottom: 40,
+                      child: TweenAnimationBuilder<double>(
+                        tween: Tween(begin: 0.0, end: 1.0),
+                        duration: const Duration(milliseconds: 700),
+                        builder: (context, value, child) {
+                          return Transform.translate(
+                            offset: Offset(-value * 35, -value * 80),
+                            child: Opacity(
+                              opacity: (1.0 - value).clamp(0.0, 1.0),
+                              child: const Text('🌻', style: TextStyle(fontSize: 22)),
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                    Positioned(
+                      right: 40,
+                      bottom: 25,
+                      child: TweenAnimationBuilder<double>(
+                        tween: Tween(begin: 0.0, end: 1.0),
+                        duration: const Duration(milliseconds: 900),
+                        builder: (context, value, child) {
+                          return Transform.translate(
+                            offset: Offset(-value * 55, -value * 100),
+                            child: Opacity(
+                              opacity: (1.0 - value).clamp(0.0, 1.0),
+                              child: const Text('🌾', style: TextStyle(fontSize: 18)),
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                  ],
                   Positioned(
                     right: 0,
                     bottom: 8,
