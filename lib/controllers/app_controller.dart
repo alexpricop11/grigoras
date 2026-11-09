@@ -138,8 +138,10 @@ class AppController extends ChangeNotifier {
   bool isOverdue(Task t) =>
       !t.done && t.due != null && t.due!.isBefore(clock());
   List<Task> get overdue => data.tasks.where(isOverdue).toList();
-  List<Task> get upcomingToday =>
-      data.tasks.where((t) => today(t.due) && !isOverdue(t)).toList();
+  List<Task> get upcomingToday => data.tasks
+      .where((t) => !t.done && today(t.due) && !isOverdue(t))
+      .toList();
+  List<Task> get completedDaily => daily.where((t) => t.done).toList();
   List<Task> get daily =>
       data.tasks.where((t) => today(t.due) || today(t.completed)).toList();
   int get dailyDone => daily.where((t) => t.done).length;
@@ -188,6 +190,8 @@ class AppController extends ChangeNotifier {
         base.hour,
         base.minute,
         base.second,
+        base.millisecond,
+        base.microsecond,
       );
       while (!next.isAfter(clock())) {
         next = DateTime(
@@ -197,6 +201,8 @@ class AppController extends ChangeNotifier {
           next.hour,
           next.minute,
           next.second,
+          next.millisecond,
+          next.microsecond,
         );
       }
       final shift = next.toUtc().difference(base.toUtc());

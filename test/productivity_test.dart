@@ -151,6 +151,69 @@ void main() {
       }
     },
   );
+  test('Today sections contain each daily task once and include completion without due date', () async {
+    final overdue = create('Yesterday', due: DateTime(2026, 10, 11, 9));
+    final lateToday = create('Earlier today', due: DateTime(2026, 10, 12, 9));
+    final later = create('Later today', due: DateTime(2026, 10, 12, 18));
+    final noDue = create('No due date');
+    final both = create('Due and completed today', due: now);
+    final completedBefore = create('Completed yesterday, due today', due: now)
+      ..completed = DateTime(2026, 10, 11, 18);
+    final futureDone = create(
+      'Future due completed today',
+      due: DateTime(2026, 10, 15),
+    );
+    for (final t in [
+      overdue,
+      lateToday,
+      later,
+      noDue,
+      both,
+      completedBefore,
+      futureDone,
+    ]) {
+      await c.putTask(t);
+    }
+    for (final t in [noDue, both, futureDone]) {
+      await c.complete(t);
+    }
+    expect(c.overdue, [overdue, lateToday]);
+    expect(c.upcomingToday, [later]);
+    expect(c.completedDaily, [noDue, both, completedBefore, futureDone]);
+    expect(c.daily.length, 6);
+    expect(c.dailyDone, 4);
+    final visible = [...c.overdue, ...c.upcomingToday, ...c.completedDaily];
+    expect(visible.length, 7);
+    expect(visible.map((t) => t.id).toSet().length, visible.length);
+    await c.complete(noDue);
+    expect(c.daily.contains(noDue), false);
+    expect(c.dailyDone, 3);
+  });
+  test(
+    'Alarm-only and unscheduled recurrence preserve independent dates',
+    () async {
+      for (final repeat in [Repeat.daily, Repeat.weekly]) {
+        final alarm = DateTime(2026, 9, 1, 8, 15, 12, 345, 678);
+        final t = create('Alarm only', alarm: alarm, repeat: repeat);
+        await c.putTask(t);
+        await c.complete(t);
+        final next = c.task(t.nextId!)!;
+        expect(next.due, isNull);
+        expect(next.alarm!.isAfter(now), true);
+        expect(next.alarm!.toLocal().hour, alarm.hour);
+        expect(next.alarm!.toLocal().minute, alarm.minute);
+        expect(next.alarm!.millisecond, alarm.millisecond);
+        expect(next.alarm!.microsecond, alarm.microsecond);
+        expect(t.done, true);
+        final unscheduled = create('No dates', repeat: repeat);
+        await c.putTask(unscheduled);
+        await c.complete(unscheduled);
+        final unscheduledNext = c.task(unscheduled.nextId!)!;
+        expect(unscheduledNext.due, isNull);
+        expect(unscheduledNext.alarm, isNull);
+      }
+    },
+  );
   test('Serialized writes, UTC and backup recovery', () async {
     final t = create('Persist', due: now);
     await c.putTask(t);

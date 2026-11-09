@@ -20,6 +20,43 @@ class MemoryRepository extends LocalRepository {
 
 void main() {
   testWidgets(
+    'Today shows completed undated tasks once and deletion requires confirmation',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final now = DateTime(2026, 10, 26, 12);
+      final c = AppController(MemoryRepository(), clock: () => now);
+      await c.load(runTimer: false);
+      final t = Task(id: 'completed', title: 'Finalizat fără termen');
+      await c.putTask(t);
+      await c.complete(t);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Companion(username: 'Ana', controller: c, native: false),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Deschide panoul'));
+      await tester.pumpAndSettle();
+      expect(find.text(t.title), findsOneWidget);
+      expect(find.text('1 din 1 taskuri finalizate astăzi'), findsOneWidget);
+      await tester.ensureVisible(find.text('Șterge'));
+      await tester.tap(find.text('Șterge'));
+      await tester.pumpAndSettle();
+      expect(c.task(t.id), isNotNull);
+      await tester.tap(find.text('Anulează'));
+      await tester.pumpAndSettle();
+      expect(c.task(t.id), isNotNull);
+      await tester.tap(find.text('Șterge'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, 'Șterge'));
+      await tester.pumpAndSettle();
+      expect(c.task(t.id), isNull);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+      c.dispose();
+    },
+  );
+  testWidgets(
     'Drag does not open panel; click opens; compact forms and navigation fit',
     (tester) async {
       SharedPreferences.setMockInitialValues({});

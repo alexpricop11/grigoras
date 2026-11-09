@@ -707,7 +707,10 @@ class _CompanionState extends State<Companion> with WindowListener {
       if (c.overdue.any((t) => c.today(t.due)))
         const Text('Taskurile depășite astăzi sunt în lista de mai sus.'),
       ...c.upcomingToday.map(taskCard),
-      if (c.daily.isEmpty)
+      const SizedBox(height: 16),
+      Text('Finalizate', style: Theme.of(context).textTheme.titleLarge),
+      ...c.completedDaily.map(taskCard),
+      if (c.daily.isEmpty && c.overdue.isEmpty)
         const Padding(
           padding: EdgeInsets.symmetric(vertical: 24),
           child: Text('O zi cu loc pentru ideile tale. Adaugă primul task.'),
