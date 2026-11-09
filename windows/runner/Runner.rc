@@ -54,6 +54,9 @@ END
 // remains consistent on all systems.
 IDI_APP_ICON            ICON                    "resources\\app_icon.ico"
 
+// Original synthesized alarm, available offline inside the executable.
+IDR_ALARM_SOUND         WAVE                    "resources\\alarm.wav"
+
 
 /////////////////////////////////////////////////////////////////////////////
 //

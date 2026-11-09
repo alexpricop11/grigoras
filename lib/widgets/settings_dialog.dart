@@ -11,6 +11,7 @@ class SettingsDialog extends StatefulWidget {
     required this.onCloseApplication,
     this.initialError,
     this.dataError,
+    this.onTestSound,
   });
   final UserSettings settings;
   final UserPreferencesServices preferences;
@@ -18,6 +19,7 @@ class SettingsDialog extends StatefulWidget {
   final Future<bool> Function() onCloseApplication;
   final String? initialError;
   final String? Function()? dataError;
+  final Future<void> Function()? onTestSound;
   @override
   State<SettingsDialog> createState() => _SettingsDialogState();
 }
@@ -120,6 +122,12 @@ class _SettingsDialogState extends State<SettingsDialog> {
           value: settings.sound,
           onChanged: busy ? null : (v) => change(sound: v),
         ),
+        if (widget.onTestSound != null)
+          TextButton.icon(
+            onPressed: busy ? null : widget.onTestSound,
+            icon: const Icon(Icons.volume_up_outlined),
+            label: const Text('Testează sunetul'),
+          ),
         SwitchListTile(
           title: const Text('Urmărește cursorul'),
           value: settings.tracking,

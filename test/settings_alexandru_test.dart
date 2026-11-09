@@ -134,15 +134,16 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Sunete de notificare'));
       await tester.pumpAndSettle();
+      expect(sounds, 1, reason: 'Enabling sound must start the pending alarm.');
       await tester.tap(find.text('Înapoi'));
       await tester.pumpAndSettle();
       await c.dismiss(c.task('a')!);
       await c.putTask(Task(id: 'b', title: 'Alarmă B', alarm: DateTime.now()));
       await tester.pumpAndSettle();
-      expect(sounds, 1);
+      expect(sounds, 2);
       await c.tick();
       await tester.pumpAndSettle();
-      expect(sounds, 1);
+      expect(sounds, 2);
       await tester.pumpWidget(const SizedBox());
       c.dispose();
     },

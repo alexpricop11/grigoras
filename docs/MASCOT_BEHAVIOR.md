@@ -41,3 +41,11 @@ Clickul deschide panoul și oprește deplasarea. O nouă tragere înlocuiește t
 Traseul și zonele de lucru ale monitoarelor folosesc coordonate fizice Windows. La final, ancora ferestrei este sincronizată cu API-ul existent. Fiecare scriere de poziție este așteptată și serializată; anularea invalidează cadrele rămase. Coordonatele sunt limitate la zona vizibilă, inclusiv când dimensiunea ferestrei se schimbă la trecerea între scalări DPI. Previzualizarea revine la opacitate completă inclusiv după erori.
 
 Teste: `mascot_walk_service_test.dart` pentru traseu și anulare; `walking_mascot_test.dart` pentru animație și reducerea mișcării; `drag_walk_integration_test.dart` pentru ordinea operațiilor native simulate, scalări diferite și restaurarea opacității. Acestea nu simulează tragerea reală pe desktopul utilizatorului.
+
+## Sunetul alarmei
+
+Alarmele folosesc acum un WAV original cu trei note, încorporat ca resursă în executabilul Windows. Este redat repetat, asincron, cât există o alarmă afișată și sunetul este activ. Finalizarea, amânarea, închiderea ultimei notificări, dezactivarea sunetului și închiderea aplicației opresc redarea. Schimbarea între taskurile din coadă nu creează redări suprapuse.
+
+Activarea sunetului în timp ce o alarmă este deja afișată pornește alarma. Finalul focusului este un singur semnal și nu întrerupe o alarmă activă. În Setări există „Testează sunetul” pentru o previzualizare, fără a crea un task. Erorile audio rămân vizibile; un executabil nativ vechi cere repornire completă.
+
+Generator reproductibil: `tools/generate_alarm_sound.py`. WAV: `windows/runner/resources/alarm.wav`, PCM16 mono, 44100 Hz, 3 secunde. Redarea folosește API-ul Windows PlaySound; sunetul live și ieșirea fizică a calculatorului nu au fost testate prin Computer Use.

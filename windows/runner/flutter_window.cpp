@@ -3,6 +3,8 @@
 #include <optional>
 #include <algorithm>
 #include <cmath>
+#include <mmsystem.h>
+#include "resource.h"
 #include "input_region.h"
 #include <flutter/method_channel.h>
 #include <flutter/standard_method_codec.h>
@@ -34,6 +36,27 @@ bool FlutterWindow::OnCreate() {
       flutter_controller_->engine()->messenger(), "grigoras/windows",
       &flutter::StandardMethodCodec::GetInstance());
   channel.SetMethodCallHandler([this](const auto& call, auto result) {
+    if (call.method_name() == "startAlarmSound" ||
+        call.method_name() == "playNotificationSound") {
+      const bool loop = call.method_name() == "startAlarmSound";
+      const DWORD flags = SND_RESOURCE | SND_ASYNC | SND_NODEFAULT |
+                          (loop ? SND_LOOP : 0);
+      if (!PlaySoundW(MAKEINTRESOURCEW(IDR_ALARM_SOUND),
+                      GetModuleHandleW(nullptr), flags)) {
+        result->Error("alarm-audio", "Windows could not start the alarm sound");
+        return;
+      }
+      result->Success();
+      return;
+    }
+    if (call.method_name() == "stopAlarmSound") {
+      if (!PlaySoundW(nullptr, nullptr, 0)) {
+        result->Error("alarm-audio", "Windows could not stop the alarm sound");
+        return;
+      }
+      result->Success();
+      return;
+    }
     if (call.method_name() == "walkGeometry") {
       RECT bounds{};
       GetWindowRect(GetHandle(), &bounds);
@@ -184,6 +207,8 @@ bool FlutterWindow::OnCreate() {
 }
 
 void FlutterWindow::OnDestroy() {
+  // Stop asynchronous resource playback before destroying the application.
+  PlaySoundW(nullptr, nullptr, 0);
   if (flutter_controller_) {
     flutter_controller_ = nullptr;
   }

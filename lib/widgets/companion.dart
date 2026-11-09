@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:window_manager/window_manager.dart';
 
 import '../controllers/app_controller.dart';
+import '../services/alarm_audio_service.dart';
 import '../models/app_data.dart';
 import '../repositories/local_repository.dart';
 import '../services/windows_access.dart';
@@ -30,6 +31,7 @@ class Companion extends StatefulWidget {
     this.native = true,
     this.preferences,
     this.playAlarmSound,
+    this.stopAlarmSound,
     this.onExit,
   });
   final String username;
@@ -37,6 +39,7 @@ class Companion extends StatefulWidget {
   final bool native;
   final UserPreferencesServices? preferences;
   final Future<void> Function()? playAlarmSound;
+  final Future<void> Function()? stopAlarmSound;
   final Future<void> Function()? onExit;
   @override
   State<Companion> createState() => _CompanionState();
@@ -63,11 +66,11 @@ class _CompanionState extends State<Companion> with WindowListener {
   Timer? feedingTimer;
   bool isFeeding = false;
   bool notice = false;
-  String? sounded;
   FocusSession? soundedFocus;
   String? preferencesError, movementError;
   bool preferencesLoaded = false, closing = false;
   late final UserPreferencesServices preferences;
+  late final AlarmAudioService audio;
   @override
   void initState() {
     super.initState();
@@ -82,6 +85,34 @@ class _CompanionState extends State<Companion> with WindowListener {
           windows: NativeWindowsAccess(),
         );
     preferences = widget.preferences ?? UserPreferencesServices();
+    audio = AlarmAudioService(
+      startLoop:
+          widget.playAlarmSound ??
+          () =>
+              NativeWindowsAccess.channel.invokeMethod<void>('startAlarmSound'),
+      stop:
+          widget.stopAlarmSound ??
+          () async {
+            if (widget.native) {
+              await NativeWindowsAccess.channel.invokeMethod<void>(
+                'stopAlarmSound',
+              );
+            }
+          },
+      playOnce:
+          widget.playAlarmSound ??
+          () => NativeWindowsAccess.channel.invokeMethod<void>(
+            'playNotificationSound',
+          ),
+      onError: (error) {
+        if (!mounted) return;
+        setState(
+          () => preferencesError = error is MissingPluginException
+              ? 'Sunetul necesită repornirea completă a aplicației, inclusiv componenta Windows.'
+              : 'Sunetul nu a putut fi redat. Verifică ieșirea audio și volumul Windows.',
+        );
+      },
+    );
     c.addListener(update);
     if (widget.native) windowManager.addListener(this);
     initialize();
@@ -107,19 +138,6 @@ class _CompanionState extends State<Companion> with WindowListener {
     if (mounted) update();
   }
 
-  Future<void> playSound() async {
-    try {
-      await (widget.playAlarmSound?.call() ??
-          SystemSound.play(SystemSoundType.alert));
-    } catch (_) {
-      if (mounted) {
-        setState(
-          () => preferencesError = 'Sunetul alarmei nu a putut fi redat. Notificarea rămâne disponibilă.',
-        );
-      }
-    }
-  }
-
   Future<bool> closeApplication() async {
     if (closing) return false;
     closing = true;
@@ -131,6 +149,8 @@ class _CompanionState extends State<Companion> with WindowListener {
         preferences.cancelClose();
         return false;
       }
+      audio.sync(null, enabled: false);
+      await audio.settled;
       if (widget.onExit != null) {
         await widget.onExit!();
       } else if (widget.native) {
@@ -155,13 +175,10 @@ class _CompanionState extends State<Companion> with WindowListener {
   void update() {
     if (!mounted || !preferencesLoaded) return;
     final first = c.data.queue.firstOrNull;
-    if (first != null && sounded != first) {
-      sounded = first;
-      if (sound && (widget.native || widget.playAlarmSound != null)) {
-        playSound();
-      }
-    }
-    if (first == null) sounded = null;
+    audio.sync(
+      first,
+      enabled: sound && (widget.native || widget.playAlarmSound != null),
+    );
     final session = c.data.focus;
     if (session == null) soundedFocus = null;
     if (session != null &&
@@ -171,7 +188,7 @@ class _CompanionState extends State<Companion> with WindowListener {
       if (first == null &&
           sound &&
           (widget.native || widget.playAlarmSound != null)) {
-        playSound();
+        audio.notification();
       }
     }
     final nextNotice = c.data.queue.isNotEmpty || c.summary != null;
@@ -192,6 +209,7 @@ class _CompanionState extends State<Companion> with WindowListener {
 
   @override
   void dispose() {
+    audio.dispose();
     walkRequest++;
     desktop.cancelMovement();
     feedingTimer?.cancel();
@@ -741,9 +759,14 @@ class _CompanionState extends State<Companion> with WindowListener {
               tracking = value.tracking;
               preferencesError = null;
             });
+            update();
           }
         },
         onCloseApplication: closeApplication,
+        onTestSound: () async {
+          audio.notification();
+          await audio.settled;
+        },
       ),
     );
     if (mounted) setState(() {});
