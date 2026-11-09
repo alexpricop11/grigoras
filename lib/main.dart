@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:grigoras/screens/start_screen.dart';
 
+import 'theme/grigoras_theme.dart';
+
 import 'package:window_manager/window_manager.dart';
 
 void main() async {
@@ -34,17 +36,7 @@ class MyApp extends StatelessWidget {
       supportedLocales: const [Locale('ro')],
       localizationsDelegates: GlobalMaterialLocalizations.delegates,
       title: 'Grigoraș',
-      theme: ThemeData(
-        brightness: Brightness.dark,
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: const Color(0xFF9B78FA),
-          brightness: Brightness.dark,
-        ),
-        useMaterial3: true,
-        inputDecorationTheme: const InputDecorationTheme(
-          border: OutlineInputBorder(),
-        ),
-      ),
+      theme: GrigorasTheme.dark,
       home: const StartScreen(),
     );
   }

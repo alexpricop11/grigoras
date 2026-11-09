@@ -131,7 +131,7 @@ class _StartScreenState extends State<StartScreen> {
     }
 
     return Scaffold(
-      backgroundColor: const Color(0xFF111318),
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       body: buildFirstStart(),
     );
   }
@@ -170,7 +170,7 @@ class _StartScreenState extends State<StartScreen> {
 
               const Center(
                 child: Text(
-                  'Sunt aici să lucrăm împreună și să te ajut când ai nevoie.',
+                  'Taskuri, alarme, notițe și timp pentru concentrare. Totul rămâne pe calculatorul tău.',
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     color: Color(0xFF9CA3AF),
@@ -205,10 +205,10 @@ class _StartScreenState extends State<StartScreen> {
                 decoration: InputDecoration(
                   hintText: 'Numele tău',
                   errorText: nameError,
-                  hintStyle: const TextStyle(color: Color(0xFF6B7280)),
+                  hintStyle: const TextStyle(color: Color(0xFFBDBBC2)),
 
                   filled: true,
-                  fillColor: const Color(0xFF1A1D24),
+                  fillColor: const Color(0xFF1B1B1E),
 
                   contentPadding: const EdgeInsets.symmetric(
                     horizontal: 16,
@@ -222,13 +222,13 @@ class _StartScreenState extends State<StartScreen> {
 
                   enabledBorder: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(12),
-                    borderSide: const BorderSide(color: Color(0xFF2A2E37)),
+                    borderSide: const BorderSide(color: Color(0xFF77747E)),
                   ),
 
                   focusedBorder: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(12),
                     borderSide: const BorderSide(
-                      color: Color(0xFF6366F1),
+                      color: Color(0xFFE8B86D),
                       width: 1.5,
                     ),
                   ),
@@ -252,8 +252,8 @@ class _StartScreenState extends State<StartScreen> {
                   onPressed: loadingName || starting ? null : startSession,
 
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF6366F1),
-                    foregroundColor: Colors.white,
+                    backgroundColor: const Color(0xFFE8B86D),
+                    foregroundColor: const Color(0xFF30210C),
 
                     elevation: 0,
 

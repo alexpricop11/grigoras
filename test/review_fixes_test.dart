@@ -193,7 +193,7 @@ void main() {
         );
         await tester.tap(find.text('Open'));
         await tester.pumpAndSettle();
-        await tester.tap(find.text('Sunet alarme'));
+        await tester.tap(find.text('Sunete de notificare'));
         await tester.pump();
         if (escape) {
           await tester.sendKeyEvent(LogicalKeyboardKey.escape);

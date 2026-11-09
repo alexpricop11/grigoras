@@ -1,13 +1,136 @@
 import 'dart:math' as math;
 
-import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:screen_retriever/screen_retriever.dart';
 import 'package:window_manager/window_manager.dart';
+
+import 'mascot_walk_service.dart';
+import 'windows_access.dart';
 
 /// One native window, always constrained to the selected monitor's work area.
 class DesktopWindowService {
   Offset? anchor;
   bool notice = false;
+  int _moveGeneration = 0;
+  MascotWalkService? _walker;
+  Object? _dragOwner;
+  Future<void> _nativePositionTail = Future.value();
+  void cancelMovement() {
+    _moveGeneration++;
+    _walker?.cancel();
+  }
+
+  Future<void> stopMovement() async {
+    cancelMovement();
+    final walker = _walker;
+    await walker?.settled;
+    await _nativePositionTail;
+    if (walker != null) {
+      anchor = await windowManager.getPosition();
+      if (identical(_walker, walker)) _walker = null;
+    }
+  }
+
+  /// Dragging selects a physical screen destination. The translucent preview
+  /// returns to its origin before the mascot walks there. Physical coordinates
+  /// avoid mixing logical origins across monitors with different DPI.
+  Future<void> dragToWalk({
+    required bool reducedMotion,
+    void Function(Offset direction, bool walking)? onStep,
+    void Function(bool)? onPreviewChanged,
+    void Function()? onNativeUnavailable,
+  }) async {
+    if (_dragOwner != null) return;
+    final owner = Object();
+    _dragOwner = owner;
+    onPreviewChanged?.call(true);
+    final generation = ++_moveGeneration;
+    final channel = NativeWindowsAccess.channel;
+    Future<Map<String, dynamic>> geometry() async =>
+        (await channel.invokeMapMethod<String, dynamic>('walkGeometry'))!;
+    Offset position(Map<String, dynamic> g) =>
+        Offset((g['x'] as num).toDouble(), (g['y'] as num).toDouble());
+    Future<void> move(Offset p) {
+      final operation = _nativePositionTail.then((_) async {
+        if (generation != _moveGeneration) return;
+        await channel.invokeMethod<void>('setWalkPosition', [p.dx, p.dy]);
+      });
+      _nativePositionTail = operation.catchError((Object _) {});
+      return operation;
+    }
+
+    try {
+      _walker?.cancel();
+      await _walker?.settled;
+      await _nativePositionTail;
+      if (generation != _moveGeneration) return;
+      final start = await geometry();
+      final from = position(start);
+      await windowManager.setOpacity(reducedMotion ? 1 : 0.4);
+      final dragged =
+          await channel.invokeMethod<bool>('dragForDestination') ?? false;
+      final end = await geometry();
+      final target = position(end);
+      if (!dragged ||
+          generation != _moveGeneration ||
+          notice ||
+          reducedMotion ||
+          (target - from).distance < 8) {
+        anchor = await windowManager.getPosition();
+        return;
+      }
+      await windowManager.setOpacity(0);
+      await move(from);
+      await windowManager.setOpacity(1);
+      if (generation != _moveGeneration) return;
+      final walker = MascotWalkService(
+        setPosition: move,
+        readPosition: () async => position(await geometry()),
+        workAreas: () async => ((await geometry())['areas'] as List).map((raw) {
+          final r = raw as List;
+          return Rect.fromLTRB(
+            (r[0] as num).toDouble(),
+            (r[1] as num).toDouble(),
+            (r[2] as num).toDouble(),
+            (r[3] as num).toDouble(),
+          );
+        }).toList(),
+      );
+      _walker = walker;
+      if (identical(_dragOwner, owner)) _dragOwner = null;
+      onPreviewChanged?.call(false);
+      await walker.walk(
+        from,
+        target,
+        Size(
+          (start['width'] as num).toDouble(),
+          (start['height'] as num).toDouble(),
+        ),
+        onStep: onStep,
+      );
+      if (generation == _moveGeneration) {
+        anchor = await windowManager.getPosition();
+        if (identical(_walker, walker)) _walker = null;
+      }
+    } on MissingPluginException {
+      // Hot reload can update Dart while the old Windows executable remains
+      // alive. Its existing window_manager drag still works; native walking
+      // becomes available only after rebuilding and relaunching the runner.
+      if (generation == _moveGeneration) {
+        onNativeUnavailable?.call();
+        await windowManager.setOpacity(1);
+        await windowManager.startDragging();
+        anchor = await windowManager.getPosition();
+      }
+    } finally {
+      if (identical(_dragOwner, owner)) _dragOwner = null;
+      if (generation == _moveGeneration || _dragOwner == null) {
+        await windowManager.setOpacity(1);
+      }
+      onPreviewChanged?.call(false);
+    }
+  }
+
   Future<void> _tail = Future.value();
   static Rect fit(Rect desired, Rect workArea) {
     final width = math.min(desired.width, workArea.width);
@@ -25,9 +148,17 @@ class DesktopWindowService {
   }
 
   Future<void> show({required bool panel, required bool notification}) {
-    final operation = _tail.then(
-      (_) => _show(panel: panel, notification: notification),
-    );
+    cancelMovement();
+    final operation = _tail.then((_) async {
+      final walker = _walker;
+      await walker?.settled;
+      await _nativePositionTail;
+      if (walker != null && !notice) {
+        anchor = await windowManager.getPosition();
+        if (identical(_walker, walker)) _walker = null;
+      }
+      await _show(panel: panel, notification: notification);
+    });
     _tail = operation.catchError((Object _) {});
     return operation;
   }

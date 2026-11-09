@@ -78,7 +78,7 @@ void main() {
       );
       await tester.tap(find.text('Open'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Sunet alarme'));
+      await tester.tap(find.text('Sunete de notificare'));
       await tester.pump();
       await tester.tapAt(const Offset(5, 5));
       await tester.pumpAndSettle();
@@ -131,7 +131,7 @@ void main() {
       );
       await tester.tap(find.text('Open'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Sunet alarme'));
+      await tester.tap(find.text('Sunete de notificare'));
       await tester.pump();
       await tester.tapAt(const Offset(5, 5));
       await tester.pumpAndSettle();

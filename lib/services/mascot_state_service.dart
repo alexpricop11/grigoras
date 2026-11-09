@@ -9,15 +9,15 @@ class MascotStateService {
     required bool idle,
     required bool allDone,
     MascotMood cursor = MascotMood.neutral,
-    MascotMood? periodicMood,
+    bool fed = false,
   }) {
     if (alarm) return MascotMood.thinking;
     if (celebration) return MascotMood.taskDone;
     if (focus) return MascotMood.thinking;
+    if (fed) return MascotMood.happy;
     if (greeting) return MascotMood.hello;
     if (idle) return MascotMood.bored;
     if (allDone) return MascotMood.happy;
-    if (periodicMood != null) return periodicMood;
     return cursor;
   }
 }

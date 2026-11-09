@@ -20,10 +20,9 @@ class AppController extends ChangeNotifier {
   String? error, summary;
   bool loaded = false, blocked = false, idle = false;
   WindowsState? pointer;
-  DateTime? celebration;
+  DateTime? celebration, fedUntil;
   late DateTime greetingUntil;
-  Timer? timer, pointerTimer, periodicMoodTimer;
-  bool isHappy = true;
+  Timer? timer, pointerTimer;
   int _sequence = 0;
   bool _disposed = false, _ticking = false;
   bool closing = false;
@@ -65,12 +64,13 @@ class AppController extends ChangeNotifier {
           (_) => _samplePointer(),
         );
       }
-      periodicMoodTimer = Timer.periodic(const Duration(seconds: 30), (_) {
-        if (_disposed || closing) return;
-        isHappy = !isHappy;
-        if (!_disposed) notifyListeners();
-      });
     }
+  }
+
+  void feed() {
+    if (_disposed || closing) return;
+    fedUntil = clock().add(const Duration(seconds: 30));
+    notifyListeners();
   }
 
   Future<bool> save() async {
@@ -132,15 +132,42 @@ class AppController extends ChangeNotifier {
     return null;
   }
 
-  List<Task> filtered(String query, {bool? done}) => data.tasks
-      .where(
-        (t) =>
-            (done == null || t.done == done) &&
-            '${t.title} ${t.description}'.toLowerCase().contains(
-              query.toLowerCase(),
-            ),
-      )
-      .toList();
+  List<Task> filtered(String query, {bool? done}) =>
+      data.tasks
+          .where(
+            (t) =>
+                (done == null || t.done == done) &&
+                '${t.title} ${t.description}'.toLowerCase().contains(
+                  query.toLowerCase(),
+                ),
+          )
+          .toList()
+        ..sort(compareTasks);
+
+  int compareTasks(Task a, Task b) {
+    if (a.done != b.done) return a.done ? 1 : -1;
+    if (a.done) {
+      final completed = b.completed!.compareTo(a.completed!);
+      if (completed != 0) return completed;
+    }
+    DateTime? attention(Task t) {
+      final alarm = t.alarmHandled ? null : t.alarm;
+      if (t.due == null) return alarm;
+      if (alarm == null) return t.due;
+      return alarm.isBefore(t.due!) ? alarm : t.due;
+    }
+
+    final first = attention(a), second = attention(b);
+    if (first != null && second == null) return -1;
+    if (first == null && second != null) return 1;
+    if (first != null && second != null) {
+      final date = first.compareTo(second);
+      if (date != 0) return date;
+    }
+    final priority = b.priority.compareTo(a.priority);
+    return priority != 0 ? priority : a.id.compareTo(b.id);
+  }
+
   bool today(DateTime? d) {
     if (d == null) return false;
     final a = d.toLocal(), b = clock().toLocal();
@@ -149,11 +176,13 @@ class AppController extends ChangeNotifier {
 
   bool isOverdue(Task t) =>
       !t.done && t.due != null && t.due!.isBefore(clock());
-  List<Task> get overdue => data.tasks.where(isOverdue).toList();
-  List<Task> get upcomingToday => data.tasks
-      .where((t) => !t.done && today(t.due) && !isOverdue(t))
-      .toList();
-  List<Task> get completedDaily => daily.where((t) => t.done).toList();
+  List<Task> get overdue =>
+      data.tasks.where(isOverdue).toList()..sort(compareTasks);
+  List<Task> get upcomingToday =>
+      data.tasks.where((t) => !t.done && today(t.due) && !isOverdue(t)).toList()
+        ..sort(compareTasks);
+  List<Task> get completedDaily =>
+      daily.where((t) => t.done).toList()..sort(compareTasks);
   List<Task> get daily =>
       data.tasks.where((t) => today(t.due) || today(t.completed)).toList();
   int get dailyDone => daily.where((t) => t.done).length;
@@ -182,8 +211,10 @@ class AppController extends ChangeNotifier {
     await changed();
   }
 
-  Future<void> complete(Task t) async {
+  Future<void> complete(Task requested) async {
     if (closing || blocked) return;
+    final t = task(requested.id);
+    if (t == null) return;
     if (t.done) {
       t.completed = null;
       await changed();
@@ -236,19 +267,23 @@ class AppController extends ChangeNotifier {
 
   Future<void> deleteTask(Task t) async {
     if (closing || blocked) return;
-    data.tasks.remove(t);
+    data.tasks.removeWhere((current) => current.id == t.id);
     if (data.focus?.taskId == t.id) data.focus = null;
     await changed();
   }
 
-  Future<void> dismiss(Task t) async {
+  Future<void> dismiss(Task requested) async {
     if (closing || blocked) return;
+    final t = task(requested.id);
+    if (t == null || t.done) return;
     t.alarmHandled = true;
     await changed();
   }
 
-  Future<void> snooze(Task t) async {
+  Future<void> snooze(Task requested) async {
     if (closing || blocked) return;
+    final t = task(requested.id);
+    if (t == null || t.done) return;
     t.alarm = clock().add(const Duration(minutes: 10)).toUtc();
     t.alarmHandled = false;
     await changed();
@@ -270,13 +305,17 @@ class AppController extends ChangeNotifier {
       Task(id: id(), title: n.title, description: n.content);
   Future<void> deleteNote(Note n) async {
     if (closing || blocked) return;
-    data.notes.remove(n);
+    data.notes.removeWhere((current) => current.id == n.id);
     await changed();
   }
 
   Future<void> startFocus(Task t, {bool isBreak = false}) async {
     if (closing || blocked) return;
-    if (data.focus != null) return;
+    if (data.focus != null ||
+        task(t.id) == null ||
+        (task(t.id)!.done && !isBreak)) {
+      return;
+    }
     data.focus = FocusSession(
       t.id,
       remaining: isBreak ? 300 : 1500,
@@ -289,7 +328,7 @@ class AppController extends ChangeNotifier {
   Future<void> pauseFocus() async {
     if (closing || blocked) return;
     final s = data.focus;
-    if (s == null) return;
+    if (s == null || s.remaining <= 0) return;
     if (s.paused) {
       s.recovery = false;
       s.paused = false;
@@ -298,6 +337,29 @@ class AppController extends ChangeNotifier {
       focusService.tick(s, clock());
       s.paused = true;
     }
+    await changed();
+  }
+
+  Future<void> finishFocus({
+    bool completeTask = false,
+    bool takeBreak = false,
+  }) async {
+    if (closing || blocked) return;
+    final s = data.focus;
+    if (s == null || s.remaining > 0 || s.isBreak) return;
+    final t = task(s.taskId);
+    if (completeTask && t != null && !t.done) {
+      await complete(t);
+      return;
+    }
+    data.focus = takeBreak && t != null
+        ? FocusSession(
+            t.id,
+            remaining: 300,
+            isBreak: true,
+            end: clock().add(const Duration(minutes: 5)).toUtc(),
+          )
+        : null;
     await changed();
   }
 
@@ -360,7 +422,6 @@ class AppController extends ChangeNotifier {
     _disposed = true;
     timer?.cancel();
     pointerTimer?.cancel();
-    periodicMoodTimer?.cancel();
     super.dispose();
   }
 }

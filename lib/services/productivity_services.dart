@@ -28,8 +28,9 @@ class AlarmService {
 class FocusService {
   bool tick(FocusSession? s, DateTime now) {
     if (s == null || s.paused || s.end == null) return false;
-    final left = s.end!.difference(now).inSeconds;
-    s.remaining = left < 0 ? 0 : left;
+    final left = s.end!.difference(now).inMicroseconds;
+    // Keep the final fraction of a second visible until the actual deadline.
+    s.remaining = left <= 0 ? 0 : (left + 999999) ~/ 1000000;
     if (s.remaining == 0) {
       s.paused = true;
       return true;

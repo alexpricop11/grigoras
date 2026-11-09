@@ -1,0 +1,6 @@
+cmake_minimum_required(VERSION 3.14)
+project(grigoras_native_tests LANGUAGES CXX)
+add_executable(input_region_test input_region_test.cpp)
+target_compile_features(input_region_test PRIVATE cxx_std_17)
+target_compile_definitions(input_region_test PRIVATE NOMINMAX UNICODE _UNICODE)
+target_link_libraries(input_region_test PRIVATE user32 gdi32)

@@ -118,55 +118,53 @@ void main() {
   });
 
   group('MascotImage Widget & Animations', () {
-    testWidgets('MascotImage renders with AnimatedSwitcher and handles mood change smoothly', (
-      tester,
-    ) async {
-      await tester.pumpWidget(
-        const MaterialApp(
-          home: Scaffold(
-            body: MascotImage(mood: MascotMood.hello),
+    testWidgets(
+      'MascotImage renders with AnimatedSwitcher and handles mood change smoothly',
+      (tester) async {
+        await tester.pumpWidget(
+          const MaterialApp(
+            home: Scaffold(body: MascotImage(mood: MascotMood.hello)),
           ),
-        ),
-      );
+        );
 
-      expect(find.byType(AnimatedSwitcher), findsWidgets);
-      expect(find.byType(MascotImage), findsOneWidget);
+        expect(find.byType(AnimatedSwitcher), findsWidgets);
+        expect(find.byType(MascotImage), findsOneWidget);
 
-      await tester.pumpWidget(
-        const MaterialApp(
-          home: Scaffold(
-            body: MascotImage(mood: MascotMood.taskDone),
+        await tester.pumpWidget(
+          const MaterialApp(
+            home: Scaffold(body: MascotImage(mood: MascotMood.taskDone)),
           ),
-        ),
-      );
+        );
 
-      // Pump through animation
-      await tester.pumpAndSettle();
-      expect(find.byType(MascotImage), findsOneWidget);
-    });
+        // Pump through animation
+        await tester.pumpAndSettle();
+        expect(find.byType(MascotImage), findsOneWidget);
+      },
+    );
 
-    testWidgets('Tapping sunflower seed button displays Yummy! message and triggers joy', (
-      tester,
-    ) async {
-      SharedPreferences.setMockInitialValues({});
-      final c = AppController(MemoryRepository());
-      await c.load(runTimer: false);
+    testWidgets(
+      'Tapping sunflower seed button displays Yummy! message and triggers joy',
+      (tester) async {
+        SharedPreferences.setMockInitialValues({});
+        final c = AppController(MemoryRepository());
+        await c.load(runTimer: false);
 
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: Companion(username: 'Ana', controller: c, native: false),
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: Companion(username: 'Ana', controller: c, native: false),
+            ),
           ),
-        ),
-      );
-      await tester.pumpAndSettle();
+        );
+        await tester.pumpAndSettle();
 
-      expect(find.text('🌻'), findsOneWidget);
-      await tester.tap(find.text('🌻'));
-      await tester.pumpAndSettle();
+        expect(find.text('🌻'), findsOneWidget);
+        await tester.tap(find.text('🌻'));
+        await tester.pumpAndSettle();
 
-      expect(find.text('Yummy! 🌻 Mulțumesc!'), findsOneWidget);
-      c.dispose();
-    });
+        expect(find.text('Mulțumesc pentru semințe!'), findsOneWidget);
+        c.dispose();
+      },
+    );
   });
 }

@@ -65,7 +65,7 @@ void main() {
         ),
       ),
     );
-    await tester.tap(find.text('Sunet alarme'));
+    await tester.tap(find.text('Sunete de notificare'));
     await tester.pumpAndSettle();
     expect(
       find.textContaining('Preferința nu a putut fi salvată'),
@@ -77,7 +77,7 @@ void main() {
     );
     expect(changes, isEmpty);
     p.fail = false;
-    await tester.tap(find.text('Sunet alarme'));
+    await tester.tap(find.text('Sunete de notificare'));
     await tester.pumpAndSettle();
     expect(
       tester.widget<SwitchListTile>(find.byType(SwitchListTile).first).value,
@@ -132,7 +132,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('Setări'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Sunet alarme'));
+      await tester.tap(find.text('Sunete de notificare'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Înapoi'));
       await tester.pumpAndSettle();

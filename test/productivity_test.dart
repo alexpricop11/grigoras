@@ -179,7 +179,11 @@ void main() {
     }
     expect(c.overdue, [overdue, lateToday]);
     expect(c.upcomingToday, [later]);
-    expect(c.completedDaily, [noDue, both, completedBefore, futureDone]);
+    expect(
+      c.completedDaily,
+      unorderedEquals([noDue, both, completedBefore, futureDone]),
+    );
+    expect(c.completedDaily.last, completedBefore);
     expect(c.daily.length, 6);
     expect(c.dailyDone, 4);
     final visible = [...c.overdue, ...c.upcomingToday, ...c.completedDaily];

@@ -1,6 +1,9 @@
 #include "flutter_window.h"
 
 #include <optional>
+#include <algorithm>
+#include <cmath>
+#include "input_region.h"
 #include <flutter/method_channel.h>
 #include <flutter/standard_method_codec.h>
 
@@ -31,6 +34,124 @@ bool FlutterWindow::OnCreate() {
       flutter_controller_->engine()->messenger(), "grigoras/windows",
       &flutter::StandardMethodCodec::GetInstance());
   channel.SetMethodCallHandler([this](const auto& call, auto result) {
+    if (call.method_name() == "walkGeometry") {
+      RECT bounds{};
+      GetWindowRect(GetHandle(), &bounds);
+      flutter::EncodableList areas;
+      EnumDisplayMonitors(nullptr, nullptr, [](HMONITOR monitor, HDC, LPRECT, LPARAM data) -> BOOL {
+        MONITORINFO info{sizeof(MONITORINFO)};
+        if (GetMonitorInfoW(monitor, &info)) {
+          auto* output = reinterpret_cast<flutter::EncodableList*>(data);
+          output->emplace_back(flutter::EncodableList{
+            flutter::EncodableValue(static_cast<double>(info.rcWork.left)),
+            flutter::EncodableValue(static_cast<double>(info.rcWork.top)),
+            flutter::EncodableValue(static_cast<double>(info.rcWork.right)),
+            flutter::EncodableValue(static_cast<double>(info.rcWork.bottom))});
+        }
+        return TRUE;
+      }, reinterpret_cast<LPARAM>(&areas));
+      result->Success(flutter::EncodableMap{
+        {flutter::EncodableValue("x"), flutter::EncodableValue(static_cast<double>(bounds.left))},
+        {flutter::EncodableValue("y"), flutter::EncodableValue(static_cast<double>(bounds.top))},
+        {flutter::EncodableValue("width"), flutter::EncodableValue(static_cast<double>(bounds.right - bounds.left))},
+        {flutter::EncodableValue("height"), flutter::EncodableValue(static_cast<double>(bounds.bottom - bounds.top))},
+        {flutter::EncodableValue("areas"), flutter::EncodableValue(areas)}});
+      return;
+    }
+    if (call.method_name() == "setWalkPosition") {
+      const auto* args = call.arguments();
+      const auto* point = args ? std::get_if<flutter::EncodableList>(args) : nullptr;
+      if (!point || point->size() != 2) {
+        result->Error("walk-position", "Expected physical x and y"); return;
+      }
+      const auto* x = std::get_if<double>(&(*point)[0]);
+      const auto* y = std::get_if<double>(&(*point)[1]);
+      if (!x || !y || !std::isfinite(*x) || !std::isfinite(*y) ||
+          std::abs(*x) > 100000 || std::abs(*y) > 100000) {
+        result->Error("walk-position", "Invalid position"); return;
+      }
+      int left = static_cast<int>(std::round(*x));
+      int top = static_cast<int>(std::round(*y));
+      RECT current{};
+      GetWindowRect(GetHandle(), &current);
+      RECT desired{left, top, left + current.right - current.left,
+                    top + current.bottom - current.top};
+      MONITORINFO monitor{sizeof(MONITORINFO)};
+      if (GetMonitorInfoW(MonitorFromRect(&desired, MONITOR_DEFAULTTONEAREST), &monitor)) {
+        // Window size can change during WM_DPICHANGED; clamp with its current
+        // physical size rather than the dimensions captured before dragging.
+        const auto& work = monitor.rcWork;
+        left = std::max(static_cast<int>(work.left), std::min(left,
+            static_cast<int>(work.right - std::min(current.right - current.left, work.right - work.left))));
+        top = std::max(static_cast<int>(work.top), std::min(top,
+            static_cast<int>(work.bottom - std::min(current.bottom - current.top, work.bottom - work.top))));
+      }
+      if (!SetWindowPos(GetHandle(), nullptr, left, top, 0, 0,
+                        SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE)) {
+        result->Error("walk-position", "Cannot move window"); return;
+      }
+      result->Success(); return;
+    }
+    if (call.method_name() == "dragForDestination") {
+      // Avoid entering a modal move loop if a very quick drag already ended.
+      if (!(GetAsyncKeyState(VK_LBUTTON) & 0x8000)) {
+        result->Success(flutter::EncodableValue(false)); return;
+      }
+      ReleaseCapture();
+      SendMessageW(GetHandle(), WM_SYSCOMMAND, SC_MOVE | HTCAPTION, 0);
+      result->Success(flutter::EncodableValue(true)); return;
+    }
+    if (call.method_name() == "inputRegion") {
+      const auto* args = call.arguments();
+      if (!args || std::holds_alternative<std::monostate>(*args)) {
+        SetWindowRgn(GetHandle(), nullptr, TRUE);
+        result->Success();
+        return;
+      }
+      const auto* rects = std::get_if<flutter::EncodableList>(args);
+      if (!rects || rects->size() > 1024) {
+        result->Error("invalid-region", "Expected logical rectangles");
+        return;
+      }
+      const double scale = static_cast<double>(GetDpiForWindow(GetHandle())) / 96.0;
+      POINT origin{0, 0};
+      ClientToScreen(GetHandle(), &origin);
+      RECT window{};
+      GetWindowRect(GetHandle(), &window);
+      HRGN combined = CreateRectRgn(0, 0, 0, 0);
+      for (const auto& value : *rects) {
+        const auto* rect = std::get_if<flutter::EncodableList>(&value);
+        if (!rect || rect->size() != 4) {
+          DeleteObject(combined);
+          result->Error("invalid-region", "Invalid rectangle");
+          return;
+        }
+        std::array<double, 4> edge;
+        for (int i = 0; i < 4; ++i) {
+          const auto* number = std::get_if<double>(&(*rect)[i]);
+          if (!number || !std::isfinite(*number) || std::abs(*number) > 100000) {
+            DeleteObject(combined);
+            result->Error("invalid-region", "Invalid coordinate");
+            return;
+          }
+          edge[i] = *number;
+        }
+        const POINT offset{origin.x - window.left, origin.y - window.top};
+        if (!AddLogicalInputRect(combined, edge, scale, offset)) {
+          DeleteObject(combined);
+          result->Error("input-region", "Cannot build native window region");
+          return;
+        }
+      }
+      // Ownership transfers to Windows only on success.
+      if (!SetWindowRgn(GetHandle(), combined, TRUE)) {
+        DeleteObject(combined);
+        result->Error("input-region", "Cannot update native window region");
+        return;
+      }
+      result->Success();
+      return;
+    }
     if (call.method_name() != "state") { result->NotImplemented(); return; }
     POINT point{};
     GetCursorPos(&point);

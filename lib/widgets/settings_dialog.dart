@@ -115,7 +115,8 @@ class _SettingsDialogState extends State<SettingsDialog> {
             style: TextStyle(color: Theme.of(context).colorScheme.error),
           ),
         SwitchListTile(
-          title: const Text('Sunet alarme'),
+          title: const Text('Sunete de notificare'),
+          subtitle: const Text('Alarme și finalul sesiunilor de focus'),
           value: settings.sound,
           onChanged: busy ? null : (v) => change(sound: v),
         ),
