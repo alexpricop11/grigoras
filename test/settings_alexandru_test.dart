@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:grigoras/services/user_preferences_services.dart';
 import 'package:grigoras/widgets/settings_dialog.dart';
 import 'package:grigoras/widgets/companion.dart';
+import 'package:grigoras/widgets/grigoras_mascot.dart';
 import 'package:grigoras/controllers/app_controller.dart';
 import 'package:grigoras/models/app_data.dart';
 import 'package:grigoras/repositories/local_repository.dart';
@@ -127,7 +128,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(sounds, 0);
       expect(find.text('Alarmă A'), findsOneWidget);
-      await tester.tap(find.text('Deschide panoul'));
+      await tester.tap(find.byType(MascotImage).first);
       await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('Setări'));
       await tester.pumpAndSettle();

@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'dart:io';
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -50,6 +52,10 @@ class _CompanionState extends State<Companion> with WindowListener {
   String focusQuery = '';
   final desktop = DesktopWindowService();
   final mascotKey = GlobalKey();
+  Offset? _localMousePosition;
+  String? feedingMessage;
+  Timer? feedingTimer;
+  bool isFeeding = false;
   bool notice = false;
   String? sounded;
   String? preferencesError;
@@ -158,6 +164,7 @@ class _CompanionState extends State<Companion> with WindowListener {
 
   @override
   void dispose() {
+    feedingTimer?.cancel();
     if (widget.native) {
       windowManager.removeListener(this);
       windowManager.setPreventClose(false);
@@ -165,6 +172,23 @@ class _CompanionState extends State<Companion> with WindowListener {
     c.removeListener(update);
     if (widget.controller == null) c.dispose();
     super.dispose();
+  }
+
+  void feedMascot() {
+    feedingTimer?.cancel();
+    c.celebration = c.clock().add(const Duration(seconds: 3));
+    setState(() {
+      feedingMessage = 'Yummy! 🌻 Mulțumesc!';
+      isFeeding = true;
+    });
+    feedingTimer = Timer(const Duration(seconds: 3), () {
+      if (mounted) {
+        setState(() {
+          feedingMessage = null;
+          isFeeding = false;
+        });
+      }
+    });
   }
 
   Future<void> togglePanel([bool? value]) async {
@@ -184,23 +208,99 @@ class _CompanionState extends State<Companion> with WindowListener {
     }
   }
 
+  Widget _buildTaskbarTab(
+    int index,
+    IconData icon,
+    String label, {
+    VoidCallback? customTap,
+  }) {
+    final selected = customTap == null && tab == index;
+    return InkWell(
+      onTap:
+          customTap ??
+          () => setState(() {
+            tab = index;
+            query = '';
+            noteQuery = '';
+            focusQuery = '';
+          }),
+      borderRadius: BorderRadius.circular(999),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 200),
+        curve: Curves.easeInOut,
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+        decoration: BoxDecoration(
+          color: selected
+              ? const Color(0xFFF59E0B).withValues(alpha: 0.25)
+              : Colors.transparent,
+          borderRadius: BorderRadius.circular(999),
+          boxShadow: selected
+              ? [
+                  BoxShadow(
+                    color: const Color(0xFFF59E0B).withValues(alpha: 0.3),
+                    blurRadius: 6,
+                    offset: const Offset(0, 1),
+                  ),
+                ]
+              : null,
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            Icon(
+              icon,
+              size: 16,
+              color: selected
+                  ? const Color(0xFFFBBF24)
+                  : const Color(0xFF9CA3AF),
+            ),
+            const SizedBox(width: 4),
+            Flexible(
+              child: Text(
+                label,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: selected ? Colors.white : const Color(0xFF9CA3AF),
+                  fontWeight: selected ? FontWeight.w500 : FontWeight.normal,
+                  fontSize: 12,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   MascotMood get mood {
     var cursor = MascotMood.neutral;
     final p = c.pointer;
-    if (tracking && p != null && desktop.anchor != null) {
-      final box = mascotKey.currentContext?.findRenderObject() as RenderBox?;
-      final center = box == null
-          ? const Offset(140, 160)
-          : box.localToGlobal(box.size.center(Offset.zero));
-      final delta = p.localX != null
-          ? Offset(p.localX!, p.localY!) - center
-          : Offset(p.x, p.y) - (desktop.anchor! + const Offset(140, 160));
-      if (delta.distance > 40) {
+    if (tracking) {
+      Offset? delta;
+      if (_localMousePosition != null) {
+        final box = mascotKey.currentContext?.findRenderObject() as RenderBox?;
+        final center = box == null
+            ? const Offset(90, 110)
+            : box.localToGlobal(box.size.center(Offset.zero));
+        delta = _localMousePosition! - center;
+      } else if (p != null && desktop.anchor != null) {
+        final box = mascotKey.currentContext?.findRenderObject() as RenderBox?;
+        final center = box == null
+            ? const Offset(140, 160)
+            : box.localToGlobal(box.size.center(Offset.zero));
+        delta = p.localX != null
+            ? Offset(p.localX!, p.localY!) - center
+            : Offset(p.x, p.y) - (desktop.anchor! + const Offset(140, 160));
+      }
+
+      if (delta != null && delta.distance > 15) {
         cursor = delta.dx.abs() > delta.dy.abs()
             ? (delta.dx > 0 ? MascotMood.right : MascotMood.left)
             : (delta.dy > 0 ? MascotMood.down : MascotMood.up);
       }
     }
+    final periodicMood = c.isHappy ? MascotMood.happy : MascotMood.sad;
     return MascotStateService().resolve(
       alarm: c.data.queue.isNotEmpty,
       celebration: c.celebration?.isAfter(c.clock()) ?? false,
@@ -209,6 +309,7 @@ class _CompanionState extends State<Companion> with WindowListener {
       idle: c.idle,
       allDone: c.daily.isNotEmpty && c.dailyDone == c.daily.length,
       cursor: cursor,
+      periodicMood: periodicMood,
     );
   }
 
@@ -243,8 +344,9 @@ class _CompanionState extends State<Companion> with WindowListener {
     final isNew = original == null;
     final t = original ?? Task(id: c.id(), title: '');
     final title = TextEditingController(text: prefillTitle ?? t.title),
-        description =
-            TextEditingController(text: prefillDescription ?? t.description);
+        description = TextEditingController(
+          text: prefillDescription ?? t.description,
+        );
     final form = GlobalKey<FormState>();
     DateTime? due = t.due, alarm = t.alarm;
     var priority = t.priority, repeat = t.repeat;
@@ -645,15 +747,14 @@ class _CompanionState extends State<Companion> with WindowListener {
   Widget focusCard() {
     final s = c.data.focus!;
     final total = s.isBreak ? 300 : 1500;
-    final progress =
-        total > 0 ? (1.0 - s.remaining / total).clamp(0.0, 1.0) : 1.0;
+    final progress = total > 0
+        ? (1.0 - s.remaining / total).clamp(0.0, 1.0)
+        : 1.0;
     final taskTitle = c.task(s.taskId)?.title ?? 'Task';
     final mins = s.remaining ~/ 60;
     final secs = (s.remaining % 60).toString().padLeft(2, '0');
     return Card(
-      color: s.isBreak
-          ? const Color(0xFF1A3A2A)
-          : const Color(0xFF1A1A3A),
+      color: s.isBreak ? const Color(0xFF1A3A2A) : const Color(0xFF1A1A3A),
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
@@ -700,11 +801,8 @@ class _CompanionState extends State<Companion> with WindowListener {
                     children: [
                       Text(
                         '$mins:$secs',
-                        style: Theme.of(
-                          context,
-                        ).textTheme.headlineSmall?.copyWith(
-                          fontWeight: FontWeight.bold,
-                        ),
+                        style: Theme.of(context).textTheme.headlineSmall
+                            ?.copyWith(fontWeight: FontWeight.bold),
                       ),
                       if (s.paused && s.remaining > 0)
                         const Text(
@@ -745,9 +843,7 @@ class _CompanionState extends State<Companion> with WindowListener {
                   TextButton.icon(
                     onPressed: c.pauseFocus,
                     icon: Icon(
-                      s.paused
-                          ? Icons.play_arrow_rounded
-                          : Icons.pause_rounded,
+                      s.paused ? Icons.play_arrow_rounded : Icons.pause_rounded,
                       size: 16,
                     ),
                     label: Text(s.paused ? 'Reia' : 'Pauză'),
@@ -790,23 +886,125 @@ class _CompanionState extends State<Companion> with WindowListener {
     children: [
       Text(
         'Bună, ${widget.username}',
-        style: Theme.of(context).textTheme.headlineSmall,
+        style: Theme.of(context).textTheme.titleMedium
+            ?.copyWith(fontWeight: FontWeight.bold),
       ),
-      const SizedBox(height: 12),
-      Text('${c.dailyDone} din ${c.daily.length} taskuri finalizate astăzi'),
-      const SizedBox(height: 8),
-      LinearProgressIndicator(
-        value: c.daily.isEmpty ? 0 : c.dailyDone / c.daily.length,
+      const SizedBox(height: 6),
+      Text(
+        '${c.dailyDone} din ${c.daily.length} taskuri finalizate astăzi',
+        style: Theme.of(context).textTheme.bodySmall,
       ),
-      const SizedBox(height: 20),
+      const SizedBox(height: 4),
+      ClipRRect(
+        borderRadius: BorderRadius.circular(3),
+        child: LinearProgressIndicator(
+          value: c.daily.isEmpty ? 0 : c.dailyDone / c.daily.length,
+          minHeight: 5,
+        ),
+      ),
+      const SizedBox(height: 10),
+      Wrap(
+        spacing: 5,
+        runSpacing: 5,
+        children: [
+          ActionChip(
+            avatar: const Icon(Icons.add, size: 14),
+            label: const Text('Task nou', style: TextStyle(fontSize: 11)),
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            onPressed: () => editTask(),
+          ),
+          ActionChip(
+            avatar: const Icon(Icons.note_add_outlined, size: 14),
+            label: const Text('Notiță', style: TextStyle(fontSize: 11)),
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            onPressed: () => editNote(),
+          ),
+          ActionChip(
+            avatar: const Icon(Icons.alarm_add, size: 14),
+            label: const Text('Alarmă', style: TextStyle(fontSize: 11)),
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            onPressed: () async {
+              final t = Task(
+                id: c.id(),
+                title: '',
+                due: c.clock(),
+                alarm: c.clock(),
+              );
+              await editTask(t);
+            },
+          ),
+          ActionChip(
+            avatar: const Icon(Icons.timer_outlined, size: 14),
+            label: const Text('Focus', style: TextStyle(fontSize: 11)),
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            onPressed: () {
+              final firstTask = c.data.tasks.cast<Task?>().firstWhere(
+                (t) => t?.done == false,
+                orElse: () => null,
+              );
+              if (firstTask != null) c.startFocus(firstTask);
+            },
+          ),
+          ActionChip(
+            avatar: const Icon(Icons.today, size: 14),
+            label: const Text('Scadente azi', style: TextStyle(fontSize: 11)),
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            onPressed: () {
+              setState(() {
+                tab = 1;
+                done = false;
+                query = '';
+              });
+            },
+          ),
+          ActionChip(
+            avatar: const Icon(Icons.warning_amber_rounded, size: 14),
+            label: const Text('Întârziate', style: TextStyle(fontSize: 11)),
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            onPressed: () {
+              setState(() {
+                tab = 1;
+                done = false;
+                query = '';
+              });
+            },
+          ),
+          ActionChip(
+            avatar: const Icon(Icons.check_circle_outline, size: 14),
+            label: const Text('Finalizate', style: TextStyle(fontSize: 11)),
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            onPressed: () {
+              setState(() {
+                tab = 1;
+                done = true;
+                query = '';
+              });
+            },
+          ),
+          ActionChip(
+            avatar: const Icon(Icons.list_alt, size: 14),
+            label: const Text('Toate', style: TextStyle(fontSize: 11)),
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            onPressed: () {
+              setState(() {
+                tab = 1;
+                done = null;
+                query = '';
+              });
+            },
+          ),
+        ],
+      ),
+      const SizedBox(height: 10),
       Text(
         'Următoarea alarmă: ${c.nextAlarm == null ? 'niciuna' : '${c.nextAlarm!.title} • ${when(c.nextAlarm!.alarm)}'}',
+        style: Theme.of(context).textTheme.bodySmall,
       ),
-      const SizedBox(height: 20),
-      Text('Întârziate', style: Theme.of(context).textTheme.titleLarge),
+      const SizedBox(height: 12),
+      Text('Întârziate', style: Theme.of(context).textTheme.titleSmall),
       ...c.overdue.map(taskCard),
-      const SizedBox(height: 16),
-      Text('Scadente astăzi', style: Theme.of(context).textTheme.titleLarge),
+      const SizedBox(height: 10),
+      Text('Scadente astăzi', style: Theme.of(context).textTheme.titleSmall),
       if (c.overdue.any((t) => c.today(t.due)))
         const Text('Taskurile depășite astăzi sunt în lista de mai sus.'),
       ...c.upcomingToday.map(taskCard),
@@ -815,14 +1013,9 @@ class _CompanionState extends State<Companion> with WindowListener {
       ...c.completedDaily.map(taskCard),
       if (c.daily.isEmpty && c.overdue.isEmpty)
         const Padding(
-          padding: EdgeInsets.symmetric(vertical: 24),
+          padding: EdgeInsets.symmetric(vertical: 16),
           child: Text('O zi cu loc pentru ideile tale. Adaugă primul task.'),
         ),
-      FilledButton.icon(
-        onPressed: () => editTask(),
-        icon: const Icon(Icons.add),
-        label: const Text('Task nou'),
-      ),
     ],
   );
   Widget tasksView() => Column(
@@ -896,10 +1089,7 @@ class _CompanionState extends State<Companion> with WindowListener {
         if (filtered.isEmpty)
           const Padding(
             padding: EdgeInsets.symmetric(vertical: 24),
-            child: Text(
-              'Nicio notiță găsită.',
-              textAlign: TextAlign.center,
-            ),
+            child: Text('Nicio notiță găsită.', textAlign: TextAlign.center),
           ),
         ...filtered.map(
           (n) => Card(
@@ -931,9 +1121,8 @@ class _CompanionState extends State<Companion> with WindowListener {
                       n.content,
                       maxLines: 5,
                       overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                        color: Colors.white70,
-                      ),
+                      style: Theme.of(context).textTheme.bodyMedium
+                          ?.copyWith(color: Colors.white70),
                     ),
                   ],
                   const SizedBox(height: 8),
@@ -947,10 +1136,7 @@ class _CompanionState extends State<Companion> with WindowListener {
                       ),
                       TextButton.icon(
                         onPressed: () => noteToTask(n),
-                        icon: const Icon(
-                          Icons.task_alt_outlined,
-                          size: 14,
-                        ),
+                        icon: const Icon(Icons.task_alt_outlined, size: 14),
                         label: const Text('Transformă în task'),
                       ),
                       TextButton.icon(
@@ -959,10 +1145,7 @@ class _CompanionState extends State<Companion> with WindowListener {
                             await c.deleteNote(n);
                           }
                         },
-                        icon: const Icon(
-                          Icons.delete_outline,
-                          size: 14,
-                        ),
+                        icon: const Icon(Icons.delete_outline, size: 14),
                         label: const Text('Șterge'),
                         style: TextButton.styleFrom(
                           foregroundColor: Colors.redAccent,
@@ -998,9 +1181,8 @@ class _CompanionState extends State<Companion> with WindowListener {
           const SizedBox(height: 8),
           Text(
             'Sesiune activă în desfășurare',
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-              color: Colors.white38,
-            ),
+            style: Theme.of(context).textTheme.bodySmall
+                ?.copyWith(color: Colors.white38),
             textAlign: TextAlign.center,
           ),
         ] else ...[
@@ -1018,16 +1200,14 @@ class _CompanionState extends State<Companion> with WindowListener {
                   const SizedBox(height: 12),
                   Text(
                     'Sesiune Focus',
-                    style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                      fontWeight: FontWeight.bold,
-                    ),
+                    style: Theme.of(context).textTheme.titleLarge
+                        ?.copyWith(fontWeight: FontWeight.bold),
                   ),
                   const SizedBox(height: 4),
                   Text(
                     '25 de minute de concentrare intensă',
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: Colors.white54,
-                    ),
+                    style: Theme.of(context).textTheme.bodySmall
+                        ?.copyWith(color: Colors.white54),
                     textAlign: TextAlign.center,
                   ),
                 ],
@@ -1060,59 +1240,72 @@ class _CompanionState extends State<Companion> with WindowListener {
                 textAlign: TextAlign.center,
               ),
             )
-          else ...focusFiltered.map(
-            (t) => Card(
-              child: ListTile(
-                leading: CircleAvatar(
-                  backgroundColor: [
-                    Colors.blue.shade900,
-                    Colors.purple.shade900,
-                    Colors.red.shade900,
-                  ][t.priority],
-                  child: Text(
-                    ['S', 'N', 'R'][t.priority],
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 12,
-                      fontWeight: FontWeight.bold,
+          else
+            ...focusFiltered.map(
+              (t) => Card(
+                child: ListTile(
+                  leading: CircleAvatar(
+                    backgroundColor: [
+                      Colors.blue.shade900,
+                      Colors.purple.shade900,
+                      Colors.red.shade900,
+                    ][t.priority],
+                    child: Text(
+                      ['S', 'N', 'R'][t.priority],
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 12,
+                        fontWeight: FontWeight.bold,
+                      ),
                     ),
                   ),
-                ),
-                title: Text(
-                  t.title,
-                  style: const TextStyle(fontWeight: FontWeight.w600),
-                ),
-                subtitle: t.description.isNotEmpty
-                    ? Text(
-                        t.description,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      )
-                    : null,
-                trailing: FilledButton.icon(
-                  onPressed: () => c.startFocus(t),
-                  icon: const Icon(Icons.play_arrow_rounded, size: 16),
-                  label: const Text('Start Focus'),
-                  style: FilledButton.styleFrom(
-                    backgroundColor: const Color(0xFF9B78FA),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 8,
+                  title: Text(
+                    t.title,
+                    style: const TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                  subtitle: t.description.isNotEmpty
+                      ? Text(
+                          t.description,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        )
+                      : null,
+                  trailing: FilledButton.icon(
+                    onPressed: () => c.startFocus(t),
+                    icon: const Icon(Icons.play_arrow_rounded, size: 16),
+                    label: const Text('Start Focus'),
+                    style: FilledButton.styleFrom(
+                      backgroundColor: const Color(0xFF9B78FA),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 8,
+                      ),
                     ),
                   ),
                 ),
               ),
             ),
-          ),
         ],
       ],
     );
   }
+
   @override
   Widget build(BuildContext context) {
     return ExcludeFocus(
       excluding: c.closing,
-      child: AbsorbPointer(absorbing: c.closing, child: buildContent(context)),
+      child: AbsorbPointer(
+        absorbing: c.closing,
+        child: AnimatedSwitcher(
+          duration: const Duration(milliseconds: 300),
+          switchInCurve: Curves.easeInOutCubic,
+          switchOutCurve: Curves.easeInOutCubic,
+          child: KeyedSubtree(
+            key: ValueKey<bool>(panel),
+            child: buildContent(context),
+          ),
+        ),
+      ),
     );
   }
 
@@ -1157,6 +1350,41 @@ class _CompanionState extends State<Companion> with WindowListener {
                   icon: const Icon(Icons.timer_outlined, size: 14),
                   label: const Text('Sesiune focus • deschide panoul'),
                 ),
+              if (feedingMessage != null)
+                TweenAnimationBuilder<double>(
+                  tween: Tween(begin: 0.0, end: 1.0),
+                  duration: const Duration(milliseconds: 400),
+                  curve: Curves.elasticOut,
+                  builder: (context, scale, child) {
+                    return Transform.scale(scale: scale, child: child);
+                  },
+                  child: Container(
+                    margin: const EdgeInsets.only(bottom: 8),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 10,
+                    ),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF9B78FA),
+                      borderRadius: BorderRadius.circular(20),
+                      boxShadow: const [
+                        BoxShadow(
+                          color: Colors.black45,
+                          blurRadius: 8,
+                          offset: Offset(0, 4),
+                        ),
+                      ],
+                    ),
+                    child: Text(
+                      feedingMessage!,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 15,
+                      ),
+                    ),
+                  ),
+                ),
               Text(
                 'Salut, ${widget.username}!',
                 style: const TextStyle(
@@ -1164,31 +1392,135 @@ class _CompanionState extends State<Companion> with WindowListener {
                   shadows: [Shadow(blurRadius: 4, color: Colors.black)],
                 ),
               ),
-              GestureDetector(
-                onTap: () => togglePanel(),
-                onPanStart: (_) async {
-                  if (widget.native) {
-                    await desktop.drag();
-                  }
-                },
-                onPanEnd: (_) async {
-                  if (widget.native) {
-                    await desktop.show(panel: false, notification: notice);
-                  }
-                },
-                child: Tooltip(
-                  message: 'Click pentru panou • trage pentru mutare',
-                  child: MascotImage(
-                    key: mascotKey,
-                    mood: mood,
-                    width: 180,
-                    height: 220,
+              const SizedBox(height: 6),
+              Stack(
+                alignment: Alignment.center,
+                children: [
+                  Focus(
+                    onKeyEvent: (node, event) {
+                      if (event is KeyDownEvent &&
+                          (event.logicalKey == LogicalKeyboardKey.enter ||
+                              event.logicalKey == LogicalKeyboardKey.space)) {
+                        togglePanel();
+                        return KeyEventResult.handled;
+                      }
+                      return KeyEventResult.ignored;
+                    },
+                    child: MouseRegion(
+                      cursor: SystemMouseCursors.click,
+                      onHover: (event) {
+                        if (tracking && mounted) {
+                          setState(() {
+                            _localMousePosition = event.localPosition;
+                          });
+                        }
+                      },
+                      onExit: (_) {
+                        if (tracking && mounted) {
+                          setState(() {
+                            _localMousePosition = null;
+                          });
+                        }
+                      },
+                      child: GestureDetector(
+                        onTap: () => togglePanel(),
+                        onPanStart: (_) async {
+                          if (widget.native) {
+                            await desktop.drag();
+                          }
+                        },
+                        onPanEnd: (_) async {
+                          if (widget.native) {
+                            await desktop.show(
+                              panel: false,
+                              notification: notice,
+                            );
+                          }
+                        },
+                        child: Tooltip(
+                          message: 'Click pentru panou • trage pentru mutare',
+                          child: MascotImage(
+                            key: mascotKey,
+                            mood: mood,
+                            width: 180,
+                            height: 220,
+                          ),
+                        ),
+                      ),
+                    ),
                   ),
-                ),
-              ),
-              TextButton(
-                onPressed: () => togglePanel(),
-                child: const Text('Deschide panoul'),
+                  if (isFeeding) ...[
+                    Positioned(
+                      right: 15,
+                      bottom: 40,
+                      child: TweenAnimationBuilder<double>(
+                        tween: Tween(begin: 0.0, end: 1.0),
+                        duration: const Duration(milliseconds: 700),
+                        builder: (context, value, child) {
+                          return Transform.translate(
+                            offset: Offset(-value * 35, -value * 80),
+                            child: Opacity(
+                              opacity: (1.0 - value).clamp(0.0, 1.0),
+                              child: const Text(
+                                '🌻',
+                                style: TextStyle(fontSize: 22),
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                    Positioned(
+                      right: 40,
+                      bottom: 25,
+                      child: TweenAnimationBuilder<double>(
+                        tween: Tween(begin: 0.0, end: 1.0),
+                        duration: const Duration(milliseconds: 900),
+                        builder: (context, value, child) {
+                          return Transform.translate(
+                            offset: Offset(-value * 55, -value * 100),
+                            child: Opacity(
+                              opacity: (1.0 - value).clamp(0.0, 1.0),
+                              child: const Text(
+                                '🌾',
+                                style: TextStyle(fontSize: 18),
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                  ],
+                  Positioned(
+                    right: 0,
+                    bottom: 8,
+                    child: Tooltip(
+                      message: 'Hrănește-l pe Grigoraș cu semințe 🌻',
+                      child: InkWell(
+                        onTap: feedMascot,
+                        borderRadius: BorderRadius.circular(20),
+                        child: Container(
+                          padding: const EdgeInsets.all(8),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF2A2240),
+                            shape: BoxShape.circle,
+                            border: Border.all(
+                              color: const Color(0xFF9B78FA),
+                              width: 1.5,
+                            ),
+                            boxShadow: const [
+                              BoxShadow(color: Colors.black45, blurRadius: 4),
+                            ],
+                          ),
+                          child: const Text(
+                            '🌻',
+                            style: TextStyle(fontSize: 20),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ],
           ),
@@ -1204,7 +1536,12 @@ class _CompanionState extends State<Companion> with WindowListener {
               padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
               child: Row(
                 children: [
-                  const Icon(Icons.auto_awesome, color: Color(0xFFB9A1FF)),
+                  MascotImage(
+                    key: const ValueKey('panel-mascot'),
+                    mood: mood,
+                    width: 60,
+                    height: 70,
+                  ),
                   const SizedBox(width: 8),
                   const Expanded(
                     child: Text(
@@ -1260,7 +1597,7 @@ class _CompanionState extends State<Companion> with WindowListener {
                           ),
                         ),
                       if (c.data.queue.isNotEmpty) alarmCard(),
-                      if (c.data.focus != null) focusCard(),
+                      if (c.data.focus != null && tab != 3) focusCard(),
                       if (tab == 0)
                         todayView()
                       else if (tab == 1)
@@ -1274,32 +1611,94 @@ class _CompanionState extends State<Companion> with WindowListener {
                 ),
               ),
             ),
-            NavigationBar(
-              selectedIndex: tab,
-              onDestinationSelected: (v) => setState(() {
-                tab = v;
-                query = '';
-                noteQuery = '';
-                focusQuery = '';
-              }),
-              destinations: const [
-                NavigationDestination(
-                  icon: Icon(Icons.today_outlined),
-                  label: 'Astăzi',
+            Container(
+              alignment: Alignment.center,
+              padding: const EdgeInsets.only(bottom: 8),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(999),
+                child: BackdropFilter(
+                  filter: ui.ImageFilter.blur(sigmaX: 12, sigmaY: 12),
+                  child: Container(
+                    height: 33,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 6,
+                      vertical: 3,
+                    ),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF1C1B22).withValues(alpha: 0.85),
+                      borderRadius: BorderRadius.circular(999),
+                      border: Border.all(
+                        color: Colors.white.withValues(alpha: 0.08),
+                        width: 1,
+                      ),
+                      boxShadow: const [
+                        BoxShadow(
+                          color: Colors.black45,
+                          blurRadius: 8,
+                          offset: Offset(0, 3),
+                        ),
+                      ],
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Flexible(
+                          child: _buildTaskbarTab(
+                            0,
+                            Icons.today_outlined,
+                            'Astăzi',
+                          ),
+                        ),
+                        const SizedBox(width: 2),
+                        Flexible(
+                          child: _buildTaskbarTab(
+                            1,
+                            Icons.checklist,
+                            'Taskuri',
+                          ),
+                        ),
+                        const SizedBox(width: 2),
+                        Flexible(
+                          child: _buildTaskbarTab(2, Icons.notes, 'Notițe'),
+                        ),
+                        const SizedBox(width: 2),
+                        Flexible(
+                          child: _buildTaskbarTab(
+                            3,
+                            Icons.timer_outlined,
+                            'Focus',
+                          ),
+                        ),
+                        const SizedBox(width: 2),
+                        Flexible(
+                          child: _buildTaskbarTab(
+                            4,
+                            Icons.alarm_outlined,
+                            'Alarme',
+                            customTap: () {
+                              setState(() {
+                                tab = 1;
+                                query = 'alarm';
+                              });
+                            },
+                          ),
+                        ),
+                        const SizedBox(width: 2),
+                        Flexible(
+                          child: _buildTaskbarTab(
+                            5,
+                            Icons.add_task,
+                            'Adaugă',
+                            customTap: () {
+                              editTask();
+                            },
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
-                NavigationDestination(
-                  icon: Icon(Icons.checklist),
-                  label: 'Taskuri',
-                ),
-                NavigationDestination(
-                  icon: Icon(Icons.sticky_note_2_outlined),
-                  label: 'Notițe',
-                ),
-                NavigationDestination(
-                  icon: Icon(Icons.timer_outlined),
-                  label: 'Focus',
-                ),
-              ],
+              ),
             ),
           ],
         ),

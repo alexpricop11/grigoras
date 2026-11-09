@@ -22,7 +22,8 @@ class AppController extends ChangeNotifier {
   WindowsState? pointer;
   DateTime? celebration;
   late DateTime greetingUntil;
-  Timer? timer;
+  Timer? timer, pointerTimer, periodicMoodTimer;
+  bool isHappy = true;
   int _sequence = 0;
   bool _disposed = false, _ticking = false;
   bool closing = false;
@@ -58,6 +59,17 @@ class AppController extends ChangeNotifier {
     notifyListeners();
     if (runTimer) {
       timer = Timer.periodic(const Duration(seconds: 1), (_) => tick());
+      if (windows != null) {
+        pointerTimer = Timer.periodic(
+          const Duration(milliseconds: 100),
+          (_) => _samplePointer(),
+        );
+      }
+      periodicMoodTimer = Timer.periodic(const Duration(seconds: 30), (_) {
+        if (_disposed || closing) return;
+        isHappy = !isHappy;
+        if (!_disposed) notifyListeners();
+      });
     }
   }
 
@@ -312,8 +324,12 @@ class AppController extends ChangeNotifier {
         pointer = await windows?.read();
         final nextIdle = (pointer?.idleSeconds ?? 0) >= 300;
         if (idle && !nextIdle) {
+          final alarmDate = nextAlarm?.alarm?.toLocal();
+          final alarmTime = alarmDate == null
+              ? ''
+              : ' • ${alarmDate.day.toString().padLeft(2, '0')}.${alarmDate.month.toString().padLeft(2, '0')}.${alarmDate.year} ${alarmDate.hour.toString().padLeft(2, '0')}:${alarmDate.minute.toString().padLeft(2, '0')}';
           summary =
-              'Astăzi: $dailyDone/${daily.length} finalizate. Următoarea alarmă: ${nextAlarm?.title ?? 'niciuna'}${nextAlarm?.alarm == null ? '' : ' • ${nextAlarm!.alarm!.toLocal()}'}';
+              'Astăzi: $dailyDone/${daily.length} finalizate. Următoarea alarmă: ${nextAlarm?.title ?? 'niciuna'}$alarmTime';
         }
         idle = nextIdle;
       } catch (_) {
@@ -328,10 +344,23 @@ class AppController extends ChangeNotifier {
     }
   }
 
+  Future<void> _samplePointer() async {
+    if (_disposed || closing) return;
+    try {
+      final p = await windows?.read();
+      if (p != null && (pointer?.x != p.x || pointer?.y != p.y)) {
+        pointer = p;
+        if (!_disposed) notifyListeners();
+      }
+    } catch (_) {}
+  }
+
   @override
   void dispose() {
     _disposed = true;
     timer?.cancel();
+    pointerTimer?.cancel();
+    periodicMoodTimer?.cancel();
     super.dispose();
   }
 }

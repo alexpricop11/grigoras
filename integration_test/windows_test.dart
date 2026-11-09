@@ -11,6 +11,7 @@ import 'package:grigoras/models/app_data.dart';
 import 'package:grigoras/repositories/local_repository.dart';
 import 'package:grigoras/services/windows_access.dart';
 import 'package:grigoras/widgets/companion.dart';
+import 'package:grigoras/widgets/grigoras_mascot.dart';
 import 'package:grigoras/screens/start_screen.dart';
 import 'package:grigoras/services/user_preferences_services.dart';
 import 'package:screen_retriever/screen_retriever.dart';
@@ -78,12 +79,12 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Deschide panoul'));
+      await tester.tap(find.byType(MascotImage).first);
       await tester.pumpAndSettle();
       expect(find.text('Taskuri'), findsOneWidget);
       final size = await windowManager.getSize();
-      expect(size.width, closeTo(740, 2));
-      expect(size.height, closeTo(720, 2));
+      expect(size.width, closeTo(420, 2));
+      expect(size.height, closeTo(580, 2));
       final boundary =
           key.currentContext!.findRenderObject() as RenderRepaintBoundary;
       final image = await boundary.toImage(pixelRatio: 1);
@@ -110,7 +111,7 @@ void main() {
         if ((await windowManager.getSize()).width > 300) break;
       }
       await tester.pumpAndSettle();
-      expect((await windowManager.getSize()).width, closeTo(360, 2));
+      expect((await windowManager.getSize()).width, closeTo(380, 2));
       expect(find.text('Închide notificarea'), findsOneWidget);
       final alertImage = await boundary.toImage(pixelRatio: 1);
       final alertPng = await alertImage.toByteData(

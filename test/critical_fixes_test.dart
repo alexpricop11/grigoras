@@ -12,6 +12,7 @@ import 'package:grigoras/repositories/local_repository.dart';
 import 'package:grigoras/services/user_preferences_services.dart';
 import 'package:grigoras/widgets/settings_dialog.dart';
 import 'package:grigoras/widgets/companion.dart';
+import 'package:grigoras/widgets/grigoras_mascot.dart';
 
 class DelayedSettingsStore extends InMemorySharedPreferencesStore {
   DelayedSettingsStore()
@@ -162,7 +163,7 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
-        await tester.tap(find.text('Deschide panoul'));
+        await tester.tap(find.byType(MascotImage).first);
         await tester.pumpAndSettle();
         await tester.tap(find.text(note ? 'Notițe' : 'Taskuri'));
         await tester.pumpAndSettle();
@@ -215,7 +216,7 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
-        await tester.tap(find.text('Deschide panoul'));
+        await tester.tap(find.byType(MascotImage).first);
         await tester.pumpAndSettle();
         await tester.tap(find.text(note ? 'Notițe' : 'Taskuri'));
         await tester.pumpAndSettle();

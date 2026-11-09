@@ -35,7 +35,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Deschide panoul'));
+      await tester.tap(find.byType(MascotImage));
       await tester.pumpAndSettle();
       expect(find.text(t.title), findsOneWidget);
       expect(find.text('1 din 1 taskuri finalizate astăzi'), findsOneWidget);
@@ -87,6 +87,18 @@ void main() {
       await tester.enterText(find.byType(TextField), 'nu există');
       await tester.pumpAndSettle();
       expect(find.text('Niciun task în această listă.'), findsOneWidget);
+      await tester.tap(find.text('Focus'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('focus-task-search')), findsOneWidget);
+      await tester.ensureVisible(find.text('Start Focus'));
+      await tester.tap(find.text('Start Focus'));
+      await tester.pumpAndSettle();
+      expect(c.data.focus?.taskId, c.data.tasks.single.id);
+      expect(find.text('25:00'), findsOneWidget);
+      await tester.ensureVisible(find.text('Oprește'));
+      await tester.tap(find.text('Oprește'));
+      await tester.pumpAndSettle();
+      expect(c.data.focus, isNull);
       await tester.tap(find.text('Notițe'));
       await tester.pumpAndSettle();
       expect(
