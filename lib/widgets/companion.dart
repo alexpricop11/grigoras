@@ -212,12 +212,12 @@ class _CompanionState extends State<Companion> with WindowListener {
         tab = index;
         query = '';
       }),
-      borderRadius: BorderRadius.circular(8),
+      borderRadius: BorderRadius.circular(6),
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
         decoration: BoxDecoration(
           color: selected ? const Color(0xFF6366F1).withOpacity(0.2) : Colors.transparent,
-          borderRadius: BorderRadius.circular(8),
+          borderRadius: BorderRadius.circular(6),
           border: selected ? Border.all(color: const Color(0xFF6366F1), width: 1) : null,
         ),
         child: Row(
@@ -226,7 +226,7 @@ class _CompanionState extends State<Companion> with WindowListener {
           children: [
             Icon(
               icon,
-              size: 16,
+              size: 15,
               color: selected ? const Color(0xFFB9A1FF) : const Color(0xFF9CA3AF),
             ),
             const SizedBox(width: 4),
@@ -237,7 +237,7 @@ class _CompanionState extends State<Companion> with WindowListener {
                 style: TextStyle(
                   color: selected ? Colors.white : const Color(0xFF9CA3AF),
                   fontWeight: selected ? FontWeight.w600 : FontWeight.normal,
-                  fontSize: 12,
+                  fontSize: 11,
                 ),
               ),
             ),
@@ -1214,10 +1214,10 @@ class _CompanionState extends State<Companion> with WindowListener {
               ),
             ),
             Container(
-              height: 56,
-              decoration: const BoxDecoration(
-                color: Color(0xFF161922),
-                border: Border(top: BorderSide(color: Color(0xFF2A2E37), width: 1)),
+              height: 46,
+              decoration: BoxDecoration(
+                color: const Color(0xFF111318).withOpacity(0.85),
+                border: const Border(top: BorderSide(color: Color(0xFF2A2E37), width: 0.5)),
               ),
               child: Row(
                 children: [
