@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -212,12 +213,25 @@ class _CompanionState extends State<Companion> with WindowListener {
         tab = index;
         query = '';
       }),
-      borderRadius: BorderRadius.circular(16),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      borderRadius: BorderRadius.circular(999),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 200),
+        curve: Curves.easeInOut,
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
         decoration: BoxDecoration(
-          color: selected ? const Color(0xFF6366F1).withOpacity(0.3) : Colors.transparent,
-          borderRadius: BorderRadius.circular(16),
+          color: selected
+              ? const Color(0xFFF59E0B).withOpacity(0.22)
+              : Colors.transparent,
+          borderRadius: BorderRadius.circular(999),
+          boxShadow: selected
+              ? [
+                  BoxShadow(
+                    color: const Color(0xFFF59E0B).withOpacity(0.3),
+                    blurRadius: 8,
+                    offset: const Offset(0, 2),
+                  ),
+                ]
+              : null,
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
@@ -225,18 +239,18 @@ class _CompanionState extends State<Companion> with WindowListener {
           children: [
             Icon(
               icon,
-              size: 14,
-              color: selected ? const Color(0xFFC4B5FD) : const Color(0xFF9CA3AF),
+              size: 16,
+              color: selected ? const Color(0xFFFBBF24) : const Color(0xFF9CA3AF),
             ),
-            const SizedBox(width: 4),
+            const SizedBox(width: 6),
             Flexible(
               child: Text(
                 label,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
                   color: selected ? Colors.white : const Color(0xFF9CA3AF),
-                  fontWeight: selected ? FontWeight.w600 : FontWeight.normal,
-                  fontSize: 11,
+                  fontWeight: selected ? FontWeight.w500 : FontWeight.normal,
+                  fontSize: 12,
                 ),
               ),
             ),
@@ -1215,33 +1229,39 @@ class _CompanionState extends State<Companion> with WindowListener {
             Container(
               alignment: Alignment.center,
               padding: const EdgeInsets.only(bottom: 12),
-              child: Container(
-                height: 38,
-                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-                decoration: BoxDecoration(
-                  color: const Color(0xFF1A1D26).withOpacity(0.9),
-                  borderRadius: BorderRadius.circular(20),
-                  boxShadow: const [
-                    BoxShadow(
-                      color: Colors.black45,
-                      blurRadius: 8,
-                      offset: Offset(0, 3),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(999),
+                child: BackdropFilter(
+                  filter: ui.ImageFilter.blur(sigmaX: 12, sigmaY: 12),
+                  child: Container(
+                    height: 40,
+                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF1C1B22).withOpacity(0.85),
+                      borderRadius: BorderRadius.circular(999),
+                      border: Border.all(
+                        color: Colors.white.withOpacity(0.08),
+                        width: 1,
+                      ),
+                      boxShadow: const [
+                        BoxShadow(
+                          color: Colors.black45,
+                          blurRadius: 10,
+                          offset: Offset(0, 4),
+                        ),
+                      ],
                     ),
-                  ],
-                  border: Border.all(
-                    color: const Color(0xFF2A2E3D),
-                    width: 0.5,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Flexible(child: _buildTaskbarTab(0, Icons.today_outlined, 'Astăzi')),
+                        const SizedBox(width: 4),
+                        Flexible(child: _buildTaskbarTab(1, Icons.checklist, 'Taskuri')),
+                        const SizedBox(width: 4),
+                        Flexible(child: _buildTaskbarTab(2, Icons.notes, 'Notițe')),
+                      ],
+                    ),
                   ),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Flexible(child: _buildTaskbarTab(0, Icons.today_outlined, 'Astăzi')),
-                    const SizedBox(width: 2),
-                    Flexible(child: _buildTaskbarTab(1, Icons.checklist, 'Taskuri')),
-                    const SizedBox(width: 2),
-                    Flexible(child: _buildTaskbarTab(2, Icons.notes, 'Notițe')),
-                  ],
                 ),
               ),
             ),
