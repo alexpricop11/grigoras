@@ -206,10 +206,10 @@ class _CompanionState extends State<Companion> with WindowListener {
     }
   }
 
-  Widget _buildTaskbarTab(int index, IconData icon, String label) {
+  Widget _buildTaskbarTab(int index, IconData icon, String label, {VoidCallback? customTap}) {
     final selected = tab == index;
     return InkWell(
-      onTap: () => setState(() {
+      onTap: customTap ?? () => setState(() {
         tab = index;
         query = '';
       }),
@@ -217,18 +217,18 @@ class _CompanionState extends State<Companion> with WindowListener {
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 200),
         curve: Curves.easeInOut,
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
         decoration: BoxDecoration(
           color: selected
-              ? const Color(0xFFF59E0B).withOpacity(0.22)
+              ? const Color(0xFFF59E0B).withOpacity(0.25)
               : Colors.transparent,
           borderRadius: BorderRadius.circular(999),
           boxShadow: selected
               ? [
                   BoxShadow(
                     color: const Color(0xFFF59E0B).withOpacity(0.3),
-                    blurRadius: 8,
-                    offset: const Offset(0, 2),
+                    blurRadius: 6,
+                    offset: const Offset(0, 1),
                   ),
                 ]
               : null,
@@ -239,10 +239,10 @@ class _CompanionState extends State<Companion> with WindowListener {
           children: [
             Icon(
               icon,
-              size: 16,
+              size: 14,
               color: selected ? const Color(0xFFFBBF24) : const Color(0xFF9CA3AF),
             ),
-            const SizedBox(width: 6),
+            const SizedBox(width: 3),
             Flexible(
               child: Text(
                 label,
@@ -250,7 +250,7 @@ class _CompanionState extends State<Companion> with WindowListener {
                 style: TextStyle(
                   color: selected ? Colors.white : const Color(0xFF9CA3AF),
                   fontWeight: selected ? FontWeight.w500 : FontWeight.normal,
-                  fontSize: 12,
+                  fontSize: 11,
                 ),
               ),
             ),
@@ -1228,13 +1228,13 @@ class _CompanionState extends State<Companion> with WindowListener {
             ),
             Container(
               alignment: Alignment.center,
-              padding: const EdgeInsets.only(bottom: 12),
+              padding: const EdgeInsets.only(bottom: 8),
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(999),
                 child: BackdropFilter(
                   filter: ui.ImageFilter.blur(sigmaX: 12, sigmaY: 12),
                   child: Container(
-                    height: 40,
+                    height: 33,
                     padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
                     decoration: BoxDecoration(
                       color: const Color(0xFF1C1B22).withOpacity(0.85),
@@ -1246,8 +1246,8 @@ class _CompanionState extends State<Companion> with WindowListener {
                       boxShadow: const [
                         BoxShadow(
                           color: Colors.black45,
-                          blurRadius: 10,
-                          offset: Offset(0, 4),
+                          blurRadius: 8,
+                          offset: Offset(0, 3),
                         ),
                       ],
                     ),
@@ -1255,10 +1255,21 @@ class _CompanionState extends State<Companion> with WindowListener {
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Flexible(child: _buildTaskbarTab(0, Icons.today_outlined, 'Astăzi')),
-                        const SizedBox(width: 4),
+                        const SizedBox(width: 2),
                         Flexible(child: _buildTaskbarTab(1, Icons.checklist, 'Taskuri')),
-                        const SizedBox(width: 4),
+                        const SizedBox(width: 2),
                         Flexible(child: _buildTaskbarTab(2, Icons.notes, 'Notițe')),
+                        const SizedBox(width: 2),
+                        Flexible(child: _buildTaskbarTab(3, Icons.alarm_outlined, 'Alarme', customTap: () {
+                          setState(() {
+                            tab = 1;
+                            query = 'alarm';
+                          });
+                        })),
+                        const SizedBox(width: 2),
+                        Flexible(child: _buildTaskbarTab(4, Icons.add_task, 'Adaugă', customTap: () {
+                          editTask();
+                        })),
                       ],
                     ),
                   ),
