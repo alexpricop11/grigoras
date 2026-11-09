@@ -22,7 +22,8 @@ class AppController extends ChangeNotifier {
   WindowsState? pointer;
   DateTime? celebration;
   late DateTime greetingUntil;
-  Timer? timer, pointerTimer;
+  Timer? timer, pointerTimer, periodicMoodTimer;
+  bool isHappy = true;
   int _sequence = 0;
   bool _disposed = false, _ticking = false;
   bool closing = false;
@@ -64,6 +65,11 @@ class AppController extends ChangeNotifier {
           (_) => _samplePointer(),
         );
       }
+      periodicMoodTimer = Timer.periodic(const Duration(seconds: 30), (_) {
+        if (_disposed || closing) return;
+        isHappy = !isHappy;
+        if (!_disposed) notifyListeners();
+      });
     }
   }
 
@@ -348,6 +354,7 @@ class AppController extends ChangeNotifier {
     _disposed = true;
     timer?.cancel();
     pointerTimer?.cancel();
+    periodicMoodTimer?.cancel();
     super.dispose();
   }
 }

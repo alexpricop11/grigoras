@@ -217,7 +217,7 @@ class _CompanionState extends State<Companion> with WindowListener {
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 200),
         curve: Curves.easeInOut,
-        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
         decoration: BoxDecoration(
           color: selected
               ? const Color(0xFFF59E0B).withOpacity(0.25)
@@ -239,10 +239,10 @@ class _CompanionState extends State<Companion> with WindowListener {
           children: [
             Icon(
               icon,
-              size: 14,
+              size: 16,
               color: selected ? const Color(0xFFFBBF24) : const Color(0xFF9CA3AF),
             ),
-            const SizedBox(width: 3),
+            const SizedBox(width: 4),
             Flexible(
               child: Text(
                 label,
@@ -250,7 +250,7 @@ class _CompanionState extends State<Companion> with WindowListener {
                 style: TextStyle(
                   color: selected ? Colors.white : const Color(0xFF9CA3AF),
                   fontWeight: selected ? FontWeight.w500 : FontWeight.normal,
-                  fontSize: 11,
+                  fontSize: 12,
                 ),
               ),
             ),
@@ -287,6 +287,7 @@ class _CompanionState extends State<Companion> with WindowListener {
             : (delta.dy > 0 ? MascotMood.down : MascotMood.up);
       }
     }
+    final periodicMood = c.isHappy ? MascotMood.happy : MascotMood.sad;
     return MascotStateService().resolve(
       alarm: c.data.queue.isNotEmpty,
       celebration: c.celebration?.isAfter(c.clock()) ?? false,
@@ -295,6 +296,7 @@ class _CompanionState extends State<Companion> with WindowListener {
       idle: c.idle,
       allDone: c.daily.isNotEmpty && c.dailyDone == c.daily.length,
       cursor: cursor,
+      periodicMood: periodicMood,
     );
   }
 
@@ -1261,11 +1263,6 @@ class _CompanionState extends State<Companion> with WindowListener {
                         fontWeight: FontWeight.bold,
                       ),
                     ),
-                  ),
-                  IconButton(
-                    tooltip: 'Minimizare',
-                    onPressed: () => windowManager.minimize(),
-                    icon: const Icon(Icons.remove, size: 20),
                   ),
                   IconButton(
                     tooltip: 'Setări',
