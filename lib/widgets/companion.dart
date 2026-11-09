@@ -212,22 +212,21 @@ class _CompanionState extends State<Companion> with WindowListener {
         tab = index;
         query = '';
       }),
-      borderRadius: BorderRadius.circular(6),
+      borderRadius: BorderRadius.circular(16),
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
         decoration: BoxDecoration(
-          color: selected ? const Color(0xFF6366F1).withOpacity(0.2) : Colors.transparent,
-          borderRadius: BorderRadius.circular(6),
-          border: selected ? Border.all(color: const Color(0xFF6366F1), width: 1) : null,
+          color: selected ? const Color(0xFF6366F1).withOpacity(0.3) : Colors.transparent,
+          borderRadius: BorderRadius.circular(16),
         ),
         child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
           mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.center,
           children: [
             Icon(
               icon,
-              size: 15,
-              color: selected ? const Color(0xFFB9A1FF) : const Color(0xFF9CA3AF),
+              size: 14,
+              color: selected ? const Color(0xFFC4B5FD) : const Color(0xFF9CA3AF),
             ),
             const SizedBox(width: 4),
             Flexible(
@@ -1214,17 +1213,36 @@ class _CompanionState extends State<Companion> with WindowListener {
               ),
             ),
             Container(
-              height: 46,
-              decoration: BoxDecoration(
-                color: const Color(0xFF111318).withOpacity(0.85),
-                border: const Border(top: BorderSide(color: Color(0xFF2A2E37), width: 0.5)),
-              ),
-              child: Row(
-                children: [
-                  Expanded(child: Center(child: _buildTaskbarTab(0, Icons.today_outlined, 'Astăzi'))),
-                  Expanded(child: Center(child: _buildTaskbarTab(1, Icons.checklist, 'Taskuri'))),
-                  Expanded(child: Center(child: _buildTaskbarTab(2, Icons.notes, 'Notițe'))),
-                ],
+              alignment: Alignment.center,
+              padding: const EdgeInsets.only(bottom: 12),
+              child: Container(
+                height: 38,
+                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF1A1D26).withOpacity(0.9),
+                  borderRadius: BorderRadius.circular(20),
+                  boxShadow: const [
+                    BoxShadow(
+                      color: Colors.black45,
+                      blurRadius: 8,
+                      offset: Offset(0, 3),
+                    ),
+                  ],
+                  border: Border.all(
+                    color: const Color(0xFF2A2E3D),
+                    width: 0.5,
+                  ),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Flexible(child: _buildTaskbarTab(0, Icons.today_outlined, 'Astăzi')),
+                    const SizedBox(width: 2),
+                    Flexible(child: _buildTaskbarTab(1, Icons.checklist, 'Taskuri')),
+                    const SizedBox(width: 2),
+                    Flexible(child: _buildTaskbarTab(2, Icons.notes, 'Notițe')),
+                  ],
+                ),
               ),
             ),
           ],
