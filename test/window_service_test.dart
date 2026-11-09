@@ -8,15 +8,15 @@ void main() {
     () {
       const work = Rect.fromLTWH(-1920, 0, 1920, 1040);
       final fit = DesktopWindowService.fit(
-        const Rect.fromLTWH(-100, -200, 340, 520),
+        const Rect.fromLTWH(-100, -200, 420, 580),
         work,
       );
-      expect(fit, const Rect.fromLTWH(-340, 0, 340, 520));
+      expect(fit, const Rect.fromLTWH(-420, 0, 420, 580));
       final small = DesktopWindowService.fit(
-        const Rect.fromLTWH(1800, 900, 340, 520),
+        const Rect.fromLTWH(1800, 900, 420, 580),
         const Rect.fromLTWH(0, 0, 640, 480),
       );
-      expect(small, const Rect.fromLTWH(300, 0, 340, 480));
+      expect(small, const Rect.fromLTWH(220, 0, 420, 480));
     },
   );
 }

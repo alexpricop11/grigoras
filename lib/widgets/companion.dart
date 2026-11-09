@@ -794,8 +794,8 @@ class _CompanionState extends State<Companion> with WindowListener {
       ),
       const SizedBox(height: 10),
       Wrap(
-        spacing: 6,
-        runSpacing: 6,
+        spacing: 5,
+        runSpacing: 5,
         children: [
           ActionChip(
             avatar: const Icon(Icons.add, size: 14),
@@ -810,6 +810,15 @@ class _CompanionState extends State<Companion> with WindowListener {
             onPressed: () => editNote(),
           ),
           ActionChip(
+            avatar: const Icon(Icons.alarm_add, size: 14),
+            label: const Text('Alarmă', style: TextStyle(fontSize: 11)),
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            onPressed: () async {
+              final t = Task(id: c.id(), title: '', due: c.clock(), alarm: c.clock());
+              await editTask(t);
+            },
+          ),
+          ActionChip(
             avatar: const Icon(Icons.timer_outlined, size: 14),
             label: const Text('Focus', style: TextStyle(fontSize: 11)),
             padding: const EdgeInsets.symmetric(horizontal: 4),
@@ -822,10 +831,52 @@ class _CompanionState extends State<Companion> with WindowListener {
             },
           ),
           ActionChip(
+            avatar: const Icon(Icons.today, size: 14),
+            label: const Text('Scadente azi', style: TextStyle(fontSize: 11)),
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            onPressed: () {
+              setState(() {
+                tab = 1;
+                done = false;
+                query = '';
+              });
+            },
+          ),
+          ActionChip(
+            avatar: const Icon(Icons.warning_amber_rounded, size: 14),
+            label: const Text('Întârziate', style: TextStyle(fontSize: 11)),
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            onPressed: () {
+              setState(() {
+                tab = 1;
+                done = false;
+                query = '';
+              });
+            },
+          ),
+          ActionChip(
+            avatar: const Icon(Icons.check_circle_outline, size: 14),
+            label: const Text('Finalizate', style: TextStyle(fontSize: 11)),
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            onPressed: () {
+              setState(() {
+                tab = 1;
+                done = true;
+                query = '';
+              });
+            },
+          ),
+          ActionChip(
             avatar: const Icon(Icons.list_alt, size: 14),
             label: const Text('Toate', style: TextStyle(fontSize: 11)),
             padding: const EdgeInsets.symmetric(horizontal: 4),
-            onPressed: () => setState(() => tab = 1),
+            onPressed: () {
+              setState(() {
+                tab = 1;
+                done = null;
+                query = '';
+              });
+            },
           ),
         ],
       ),

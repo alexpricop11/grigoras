@@ -111,7 +111,7 @@ class _StartScreenState extends State<StartScreen> {
     );
 
     await windowManager.setAsFrameless();
-    await windowManager.setResizable(false);
+    await windowManager.setResizable(true);
     await windowManager.setAlwaysOnTop(true);
     await windowManager.setSkipTaskbar(true);
     await windowManager.setBackgroundColor(Colors.transparent);

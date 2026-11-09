@@ -83,8 +83,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Taskuri'), findsOneWidget);
       final size = await windowManager.getSize();
-      expect(size.width, closeTo(340, 2));
-      expect(size.height, closeTo(520, 2));
+      expect(size.width, closeTo(420, 2));
+      expect(size.height, closeTo(580, 2));
       final boundary =
           key.currentContext!.findRenderObject() as RenderRepaintBoundary;
       final image = await boundary.toImage(pixelRatio: 1);
