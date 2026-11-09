@@ -205,6 +205,48 @@ class _CompanionState extends State<Companion> with WindowListener {
     }
   }
 
+  Widget _buildTaskbarTab(int index, IconData icon, String label) {
+    final selected = tab == index;
+    return InkWell(
+      onTap: () => setState(() {
+        tab = index;
+        query = '';
+      }),
+      borderRadius: BorderRadius.circular(8),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+        decoration: BoxDecoration(
+          color: selected ? const Color(0xFF6366F1).withOpacity(0.2) : Colors.transparent,
+          borderRadius: BorderRadius.circular(8),
+          border: selected ? Border.all(color: const Color(0xFF6366F1), width: 1) : null,
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              icon,
+              size: 16,
+              color: selected ? const Color(0xFFB9A1FF) : const Color(0xFF9CA3AF),
+            ),
+            const SizedBox(width: 4),
+            Flexible(
+              child: Text(
+                label,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: selected ? Colors.white : const Color(0xFF9CA3AF),
+                  fontWeight: selected ? FontWeight.w600 : FontWeight.normal,
+                  fontSize: 12,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   MascotMood get mood {
     var cursor = MascotMood.neutral;
     final p = c.pointer;
@@ -1171,23 +1213,19 @@ class _CompanionState extends State<Companion> with WindowListener {
                 ),
               ),
             ),
-            NavigationBar(
-              selectedIndex: tab,
-              onDestinationSelected: (v) => setState(() {
-                tab = v;
-                query = '';
-              }),
-              destinations: const [
-                NavigationDestination(
-                  icon: Icon(Icons.today_outlined),
-                  label: 'Astăzi',
-                ),
-                NavigationDestination(
-                  icon: Icon(Icons.checklist),
-                  label: 'Taskuri',
-                ),
-                NavigationDestination(icon: Icon(Icons.notes), label: 'Notițe'),
-              ],
+            Container(
+              height: 56,
+              decoration: const BoxDecoration(
+                color: Color(0xFF161922),
+                border: Border(top: BorderSide(color: Color(0xFF2A2E37), width: 1)),
+              ),
+              child: Row(
+                children: [
+                  Expanded(child: Center(child: _buildTaskbarTab(0, Icons.today_outlined, 'Astăzi'))),
+                  Expanded(child: Center(child: _buildTaskbarTab(1, Icons.checklist, 'Taskuri'))),
+                  Expanded(child: Center(child: _buildTaskbarTab(2, Icons.notes, 'Notițe'))),
+                ],
+              ),
             ),
           ],
         ),
