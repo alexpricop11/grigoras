@@ -775,36 +775,78 @@ class _CompanionState extends State<Companion> with WindowListener {
     children: [
       Text(
         'Bună, ${widget.username}',
-        style: Theme.of(context).textTheme.headlineSmall,
+        style: Theme.of(context).textTheme.titleMedium?.copyWith(
+              fontWeight: FontWeight.bold,
+            ),
       ),
-      const SizedBox(height: 12),
-      Text('${c.dailyDone} din ${c.daily.length} taskuri finalizate astăzi'),
-      const SizedBox(height: 8),
-      LinearProgressIndicator(
-        value: c.daily.isEmpty ? 0 : c.dailyDone / c.daily.length,
+      const SizedBox(height: 6),
+      Text(
+        '${c.dailyDone} din ${c.daily.length} taskuri finalizate astăzi',
+        style: Theme.of(context).textTheme.bodySmall,
       ),
-      const SizedBox(height: 20),
+      const SizedBox(height: 4),
+      ClipRRect(
+        borderRadius: BorderRadius.circular(3),
+        child: LinearProgressIndicator(
+          value: c.daily.isEmpty ? 0 : c.dailyDone / c.daily.length,
+          minHeight: 5,
+        ),
+      ),
+      const SizedBox(height: 10),
+      Wrap(
+        spacing: 6,
+        runSpacing: 6,
+        children: [
+          ActionChip(
+            avatar: const Icon(Icons.add, size: 14),
+            label: const Text('Task nou', style: TextStyle(fontSize: 11)),
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            onPressed: () => editTask(),
+          ),
+          ActionChip(
+            avatar: const Icon(Icons.note_add_outlined, size: 14),
+            label: const Text('Notiță', style: TextStyle(fontSize: 11)),
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            onPressed: () => editNote(),
+          ),
+          ActionChip(
+            avatar: const Icon(Icons.timer_outlined, size: 14),
+            label: const Text('Focus', style: TextStyle(fontSize: 11)),
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            onPressed: () {
+              final firstTask = c.data.tasks.cast<Task?>().firstWhere(
+                (t) => t?.done == false,
+                orElse: () => null,
+              );
+              if (firstTask != null) c.startFocus(firstTask);
+            },
+          ),
+          ActionChip(
+            avatar: const Icon(Icons.list_alt, size: 14),
+            label: const Text('Toate', style: TextStyle(fontSize: 11)),
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            onPressed: () => setState(() => tab = 1),
+          ),
+        ],
+      ),
+      const SizedBox(height: 10),
       Text(
         'Următoarea alarmă: ${c.nextAlarm == null ? 'niciuna' : '${c.nextAlarm!.title} • ${when(c.nextAlarm!.alarm)}'}',
+        style: Theme.of(context).textTheme.bodySmall,
       ),
-      const SizedBox(height: 20),
-      Text('Întârziate', style: Theme.of(context).textTheme.titleLarge),
+      const SizedBox(height: 12),
+      Text('Întârziate', style: Theme.of(context).textTheme.titleSmall),
       ...c.overdue.map(taskCard),
-      const SizedBox(height: 16),
-      Text('Scadente astăzi', style: Theme.of(context).textTheme.titleLarge),
+      const SizedBox(height: 10),
+      Text('Scadente astăzi', style: Theme.of(context).textTheme.titleSmall),
       if (c.overdue.any((t) => c.today(t.due)))
         const Text('Taskurile depășite astăzi sunt în lista de mai sus.'),
       ...c.upcomingToday.map(taskCard),
       if (c.daily.isEmpty)
         const Padding(
-          padding: EdgeInsets.symmetric(vertical: 24),
+          padding: EdgeInsets.symmetric(vertical: 16),
           child: Text('O zi cu loc pentru ideile tale. Adaugă primul task.'),
         ),
-      FilledButton.icon(
-        onPressed: () => editTask(),
-        icon: const Icon(Icons.add),
-        label: const Text('Task nou'),
-      ),
     ],
   );
   Widget tasksView() => Column(
@@ -1168,6 +1210,11 @@ class _CompanionState extends State<Companion> with WindowListener {
                         fontWeight: FontWeight.bold,
                       ),
                     ),
+                  ),
+                  IconButton(
+                    tooltip: 'Minimizare',
+                    onPressed: () => windowManager.minimize(),
+                    icon: const Icon(Icons.remove, size: 20),
                   ),
                   IconButton(
                     tooltip: 'Setări',

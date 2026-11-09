@@ -44,7 +44,7 @@ class DesktopWindowService {
       orElse: () => areas.first,
     );
     final size = panel
-        ? const Size(740, 720)
+        ? const Size(340, 520)
         : notification
         ? const Size(360, 580)
         : const Size(280, 320);
