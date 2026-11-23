@@ -6,6 +6,7 @@
 #include <mmsystem.h>
 #include "resource.h"
 #include "input_region.h"
+#include "alarm_scheduler.h"
 #include <flutter/method_channel.h>
 #include <flutter/standard_method_codec.h>
 
@@ -36,6 +37,29 @@ bool FlutterWindow::OnCreate() {
       flutter_controller_->engine()->messenger(), "grigoras/windows",
       &flutter::StandardMethodCodec::GetInstance());
   channel.SetMethodCallHandler([this](const auto& call, auto result) {
+    if (call.method_name() == "scheduleAlarmWake") {
+      const auto* args = call.arguments();
+      std::optional<std::wstring> start;
+      if (args && !std::holds_alternative<std::monostate>(*args)) {
+        const auto* text = std::get_if<std::string>(args);
+        // UTC ISO timestamps are ASCII. Reject embedded NUL / unexpected bytes
+        // rather than accepting a truncated or locale-dependent boundary.
+        if (!text || text->size() > 30 || text->find_first_not_of(
+              "0123456789-T:.Z") != std::string::npos) {
+          result->Error("alarm-scheduler", "Expected a UTC ISO timestamp or null");
+          return;
+        }
+        start = std::wstring(text->begin(), text->end());
+      }
+      const auto scheduled = grigoras::ScheduleAlarmWake(start);
+      if (FAILED(scheduled.status)) {
+        result->Error("alarm-scheduler", scheduled.message,
+                      flutter::EncodableValue(static_cast<int64_t>(scheduled.status)));
+        return;
+      }
+      result->Success();
+      return;
+    }
     if (call.method_name() == "startAlarmSound" ||
         call.method_name() == "playNotificationSound") {
       const bool loop = call.method_name() == "startAlarmSound";

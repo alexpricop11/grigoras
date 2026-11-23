@@ -2,12 +2,15 @@
 #include <flutter/flutter_view_controller.h>
 #include <windows.h>
 #include <memory>
+#include <algorithm>
 
 #include "flutter_window.h"
 #include "utils.h"
 
 int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
                       _In_ wchar_t *command_line, _In_ int show_command) {
+  const auto launch_arguments = GetCommandLineArguments();
+  const bool alarm_wakeup = std::find(launch_arguments.begin(), launch_arguments.end(), "--alarm-wakeup") != launch_arguments.end();
   // Hold the mutex for the entire process lifetime, before starting Dart or
   // loading user data. A second launch only brings the existing window forward.
   ::SetLastError(ERROR_SUCCESS);
@@ -20,6 +23,7 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   }
   std::unique_ptr<void, decltype(&::CloseHandle)> instance_guard(mutex, &::CloseHandle);
   if (mutex_status == ERROR_ALREADY_EXISTS) {
+    if (alarm_wakeup) return EXIT_SUCCESS;
     ::EnumWindows([](HWND hwnd, LPARAM) -> BOOL {
       if (::GetPropW(hwnd, L"Grigoras.PrimaryWindow") == nullptr) return TRUE;
       ::ShowWindow(hwnd, ::IsIconic(hwnd) ? SW_RESTORE : SW_SHOW);

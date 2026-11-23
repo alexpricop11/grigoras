@@ -22,7 +22,7 @@ void main() {
   group('MascotStateService Priority Order', () {
     final service = MascotStateService();
 
-    test('Order: alarm > celebration > focus > greeting > idle > allDone > cursor/neutral', () {
+    test('Order: alarm > celebration > focus > idle > directional cursor > fed > greeting > allDone', () {
       // Alarm takes top priority
       expect(
         service.resolve(
@@ -62,7 +62,7 @@ void main() {
         MascotMood.thinking,
       );
 
-      // Greeting takes priority over idle, allDone
+      // Actual inactivity takes priority over greeting and allDone
       expect(
         service.resolve(
           alarm: false,
@@ -72,7 +72,7 @@ void main() {
           idle: true,
           allDone: true,
         ),
-        MascotMood.hello,
+        MascotMood.bored,
       );
 
       // Idle takes priority over allDone
@@ -88,7 +88,7 @@ void main() {
         MascotMood.bored,
       );
 
-      // AllDone takes priority over neutral/cursor
+      // AllDone is happy when no cursor direction is active
       expect(
         service.resolve(
           alarm: false,

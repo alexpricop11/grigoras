@@ -13,8 +13,10 @@ class StartScreen extends StatefulWidget {
     this.preferences,
     this.prepareDesktop,
     this.companionBuilder,
+    this.alarmWake = false,
   });
   final UserPreferencesServices? preferences;
+  final bool alarmWake;
   final Future<void> Function()? prepareDesktop;
   final Widget Function(String)? companionBuilder;
 
@@ -50,6 +52,14 @@ class _StartScreenState extends State<StartScreen> {
         username = savedName;
         nameController.text = savedName ?? '';
       });
+      if (widget.alarmWake) {
+        await (widget.prepareDesktop?.call() ?? prepareDesktop());
+        if (!mounted) return;
+        setState(() {
+          username = savedName ?? 'prietene';
+          sessionStarted = true;
+        });
+      }
     } catch (_) {
       if (mounted) {
         setState(

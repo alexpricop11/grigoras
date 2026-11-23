@@ -134,7 +134,7 @@ class _SettingsDialogState extends State<SettingsDialog> {
           onChanged: busy ? null : (v) => change(tracking: v),
         ),
         const Text(
-          'Alarmele funcționează cât aplicația rulează. Închiderea panoului lasă aplicația activă.',
+          'Windows poate redeschide Grigoraș la alarmă, chiar dacă închizi aplicația. Calculatorul trebuie să fie pornit și contul conectat.',
         ),
       ],
     ),

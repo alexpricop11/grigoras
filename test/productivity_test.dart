@@ -277,7 +277,7 @@ void main() {
     await c.tick();
     expect(c.summary, isNull);
   });
-  test('Expression priority is alarm celebration focus greeting idle progress cursor', () {
+  test('Expression priority preserves actionable states and inactivity before cursor feedback', () {
     final s = MascotStateService();
     MascotMood resolve(int level) => s.resolve(
       alarm: level <= 0,
@@ -292,9 +292,9 @@ void main() {
       MascotMood.thinking,
       MascotMood.taskDone,
       MascotMood.thinking,
-      MascotMood.hello,
       MascotMood.bored,
-      MascotMood.happy,
+      MascotMood.bored,
+      MascotMood.left,
       MascotMood.left,
     ]);
   });

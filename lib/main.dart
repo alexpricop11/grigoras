@@ -6,7 +6,7 @@ import 'theme/grigoras_theme.dart';
 
 import 'package:window_manager/window_manager.dart';
 
-void main() async {
+void main(List<String> arguments) async {
   WidgetsFlutterBinding.ensureInitialized();
 
   await windowManager.ensureInitialized();
@@ -22,11 +22,12 @@ void main() async {
     await windowManager.focus();
   });
 
-  runApp(const MyApp());
+  runApp(MyApp(alarmWake: arguments.contains('--alarm-wakeup')));
 }
 
 class MyApp extends StatelessWidget {
-  const MyApp({super.key});
+  const MyApp({super.key, this.alarmWake = false});
+  final bool alarmWake;
 
   @override
   Widget build(BuildContext context) {
@@ -37,7 +38,7 @@ class MyApp extends StatelessWidget {
       localizationsDelegates: GlobalMaterialLocalizations.delegates,
       title: 'Grigoraș',
       theme: GrigorasTheme.dark,
-      home: const StartScreen(),
+      home: StartScreen(alarmWake: alarmWake),
     );
   }
 }

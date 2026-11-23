@@ -2,16 +2,24 @@ import 'dart:async';
 import 'dart:math';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart' show MissingPluginException;
 
 import '../models/app_data.dart';
 import '../repositories/local_repository.dart';
 import '../services/productivity_services.dart';
+import '../services/alarm_wake_service.dart';
 import '../services/windows_access.dart';
 
 class AppController extends ChangeNotifier {
-  AppController(this.repository, {DateTime Function()? clock, this.windows})
-    : clock = clock ?? DateTime.now;
+  AppController(
+    this.repository, {
+    DateTime Function()? clock,
+    this.windows,
+    this.alarmWake,
+  }) : clock = clock ?? DateTime.now;
   final LocalRepository repository;
+  final AlarmWakeService? alarmWake;
+  String? alarmScheduleError;
   final DateTime Function() clock;
   final WindowsAccess? windows;
   final alarms = AlarmService();
@@ -69,6 +77,7 @@ class AppController extends ChangeNotifier {
 
   void feed() {
     if (_disposed || closing) return;
+    idle = false;
     fedUntil = clock().add(const Duration(seconds: 30));
     notifyListeners();
   }
@@ -81,7 +90,9 @@ class AppController extends ChangeNotifier {
   Future<bool> _saveSnapshot() async {
     if (blocked) return false;
     try {
-      await repository.save(data);
+      final snapshot = AppData.fromJson(data.toJson());
+      await repository.save(snapshot);
+      await _syncAlarmSnapshot(snapshot);
       if (error?.startsWith('Salvarea a eșuat') ?? false) {
         error = null;
         if (!_disposed) notifyListeners();
@@ -92,6 +103,25 @@ class AppController extends ChangeNotifier {
       if (!_disposed) notifyListeners();
       return false;
     }
+  }
+
+  Future<void> syncScheduledAlarms() async {
+    if (blocked) return;
+    await _syncAlarmSnapshot(AppData.fromJson(data.toJson()));
+  }
+
+  Future<void> _syncAlarmSnapshot(AppData snapshot) async {
+    if (alarmWake == null) return;
+    final previous = alarmScheduleError;
+    try {
+      await alarmWake!.sync(snapshot);
+      alarmScheduleError = null;
+    } catch (e) {
+      alarmScheduleError = e is MissingPluginException
+          ? 'Alarmele cu aplicația închisă necesită repornirea completă a versiunii actualizate.'
+          : 'Windows nu a putut programa alarmele cu aplicația închisă. Până la remediere, lasă Grigoraș deschis.';
+    }
+    if (!_disposed && previous != alarmScheduleError) notifyListeners();
   }
 
   /// Freeze changes before queuing the final snapshot behind existing writes.

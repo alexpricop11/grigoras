@@ -7,6 +7,7 @@ import 'package:window_manager/window_manager.dart';
 
 import '../controllers/app_controller.dart';
 import '../services/alarm_audio_service.dart';
+import '../services/alarm_wake_service.dart';
 import '../models/app_data.dart';
 import '../repositories/local_repository.dart';
 import '../services/windows_access.dart';
@@ -83,6 +84,7 @@ class _CompanionState extends State<Companion> with WindowListener {
             ),
           ),
           windows: NativeWindowsAccess(),
+          alarmWake: widget.native ? AlarmWakeService() : null,
         );
     preferences = widget.preferences ?? UserPreferencesServices();
     audio = AlarmAudioService(
@@ -750,7 +752,7 @@ class _CompanionState extends State<Companion> with WindowListener {
       builder: (_) => SettingsDialog(
         settings: UserSettings(sound: sound, tracking: tracking),
         preferences: preferences,
-        initialError: preferencesError ?? c.error,
+        initialError: preferencesError ?? c.error ?? c.alarmScheduleError,
         dataError: () => c.error,
         onChanged: (value) {
           if (mounted) {
@@ -789,6 +791,25 @@ class _CompanionState extends State<Companion> with WindowListener {
           icon: const Icon(Icons.close, size: 18),
         ),
       ],
+    ),
+  );
+
+  Widget scheduledAlarmStatus() => Card(
+    child: Padding(
+      padding: const EdgeInsets.all(12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            c.alarmScheduleError!,
+            style: const TextStyle(color: Colors.orange),
+          ),
+          TextButton(
+            onPressed: c.syncScheduledAlarms,
+            child: const Text('Reîncearcă programarea alarmelor'),
+          ),
+        ],
+      ),
     ),
   );
 
@@ -1514,6 +1535,7 @@ class _CompanionState extends State<Companion> with WindowListener {
             child: Column(
               children: [
                 if (c.error != null) storageStatus(),
+                if (c.alarmScheduleError != null) scheduledAlarmStatus(),
                 if (movementError != null) movementStatus(),
                 if (preferencesError != null)
                   Text(
@@ -1603,7 +1625,7 @@ class _CompanionState extends State<Companion> with WindowListener {
                         onHover: (event) {
                           if (tracking && mounted) {
                             setState(() {
-                              _localMousePosition = event.localPosition;
+                              _localMousePosition = event.position;
                             });
                           }
                         },
@@ -1760,6 +1782,8 @@ class _CompanionState extends State<Companion> with WindowListener {
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         if (c.error != null) storageStatus(),
+                        if (c.alarmScheduleError != null)
+                          scheduledAlarmStatus(),
                         if (movementError != null) movementStatus(),
                         if (preferencesError != null)
                           Text(

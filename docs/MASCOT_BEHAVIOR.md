@@ -4,9 +4,9 @@
 
 Mascota nu alternează aleatoriu între fericit și trist și nu simulează foame sau pedepse. Tristețea rămâne doar un asset disponibil, fără declanșare automată arbitrară.
 
-Prioritatea expresiilor este: alarmă → celebrarea unui task (4 secunde) → focus de lucru activ → fericire după hrănire (30 de secunde) → salutul de pornire → inactivitate Windows → toate taskurile zilei finalizate → cursor/neutru. O pauză de 5 minute nu este prezentată ca muncă intensă. Hrănirea nu oprește alarma și nu marchează taskuri drept finalizate.
+Prioritatea expresiilor este: alarmă → celebrarea unui task (4 secunde) → focus de lucru activ → inactivitate Windows → direcția cursorului → fericire după hrănire (30 de secunde) → salutul de pornire → toate taskurile zilei finalizate → neutru. O pauză de 5 minute nu este prezentată ca muncă intensă. Hrănirea nu oprește alarma și nu marchează taskuri drept finalizate.
 
-Mesajul compact explică starea curentă. Confirmarea hrănirii dispare după 3 secunde, dar reacția fericită continuă 30 de secunde de la ultima hrănire. În rest, clickul deschide panoul, iar tragerea mută mascota.
+Mesajul compact explică starea curentă. Confirmarea hrănirii dispare după 3 secunde, dar starea de hrănire continuă 30 de secunde de la ultima hrănire. Privirea urmărește imediat cursorul, iar când acesta revine în centru mascota redevine fericită. Coordonatele locale și globale ale mouse-ului nu se amestecă. În rest, clickul deschide panoul, iar tragerea mută mascota.
 
 ## Clickuri prin zona liberă
 
@@ -49,3 +49,14 @@ Alarmele folosesc acum un WAV original cu trei note, încorporat ca resursă în
 Activarea sunetului în timp ce o alarmă este deja afișată pornește alarma. Finalul focusului este un singur semnal și nu întrerupe o alarmă activă. În Setări există „Testează sunetul” pentru o previzualizare, fără a crea un task. Erorile audio rămân vizibile; un executabil nativ vechi cere repornire completă.
 
 Generator reproductibil: `tools/generate_alarm_sound.py`. WAV: `windows/runner/resources/alarm.wav`, PCM16 mono, 44100 Hz, 3 secunde. Redarea folosește API-ul Windows PlaySound; sunetul live și ieșirea fizică a calculatorului nu au fost testate prin Computer Use.
+
+
+## Alarme după închiderea completă
+
+După o salvare reușită, `AlarmWakeService` sincronizează cu Windows următoarea alarmă viitoare, activă și neînchisă. Editarea, amânarea, finalizarea și ștergerea recalculează programarea; dacă nu mai există alarme viitoare, taskul este eliminat. Datele trebuie salvate înainte de a modifica programarea. O eroare Windows este raportată separat și poate fi reîncercată fără rescrierea datelor.
+
+Task Scheduler păstrează un singur task per utilizator, `Grigoras.Alarm.<SID>`, care lansează executabilul curent cu `--alarm-wakeup`, fără parolă și fără elevare. Pornirea programată încarcă profilul existent și deschide direct companionul, astfel încât alarma nu așteaptă butonul „Începe sesiunea”. Dacă aplicația rulează deja, lansarea programată nu aduce fereastra în față și nu creează încă un proces de companion.
+
+Este necesar un calculator pornit și un utilizator Windows conectat. Nu este implementată trezirea din repaus; un calculator oprit nu poate reda sunet. Windows poate recupera programările ratate cu întârziere. Mutarea sau ștergerea folderului executabilului invalidează calea taskului; redeschiderea și salvarea aplicației actualizează programarea. Preferința de sunet continuă să fie respectată.
+
+`test/native/alarm_scheduler_test.cpp` validează datele UTC și fracțiunile, apoi înregistrează, inspectează și șterge un task real cu sufixul izolat `.SelfTest`, programat pentru viitor, fără a-i lansa acțiunea. Taskul de producție nu este atins. Testele Flutter verifică selecția următoarei alarme, retry, serializare, sincronizarea doar după persistare și pornirea automată fără modificarea numelui.
